@@ -88,6 +88,15 @@ Returns all projects or a single project when `project` is set. Response: `{ iss
 
 Returns issues for the specified project. Valid project IDs: `tanstack`, `vercel`.
 
+### Other endpoints
+
+| Endpoint | Description |
+|----------|-------------|
+| `GET /api/digest` | Atom feed of likely-unclaimed issues created or updated in the last 7 days. Params: `project` (comma list), `tech`, `beginner=1`, `limit` (1–100) |
+| `GET /api/metrics/[project]` | Repo health metrics for a project's repos (sampled from recent closed PRs and issues) |
+| `GET /api/leaderboard` | Top contributors across tracked repos. Params: `project`, `sort=merged\|resolved\|speed`, `limit` |
+| `GET /api/profile/[username]` | Aggregated public GitHub data for personalization (languages, PRs in tracked projects). Cached 24h in KV |
+
 ### Error codes
 
 | Status | Meaning |
@@ -130,23 +139,27 @@ Edit [src/lib/projects.config.ts](src/lib/projects.config.ts) to add or modify p
 
 ## 8. Roadmap
 
-**Current:** Finds OSS issues that likely aren't already being worked on.
+**Shipped** (no login required; personal data stays in your browser):
 
-**Planned:**
+- [x] **Watchlists** — Star issues and track them at `/watchlist` (saved in the browser, export/import as JSON)
+- [x] **Issue subscriptions** — Watched issues show what changed since you last looked (new comments, status changes, closed)
+- [x] **Notifications** — Header badge for watched issues with unseen updates; opt-in browser notifications (checked at most hourly)
+- [x] **Personalization** — `/me`: enter a GitHub username for recommendations and a contribution dashboard (public data only, no OAuth)
+- [x] **Issue deduplication** — "Possible duplicate of #n" from duplicate markers, labels and title similarity; optional `hideDuplicates` filter
+- [x] **Cross-project debugging** — Related issues referenced in issue bodies, flagged when they point to another tracked project
+- [x] **Repository metrics** — Repo health on project pages: median/p75 PR merge time, merge rate, issue close time (from a recent sample; close/merge time approximates responsiveness)
+- [x] **Contribution leaderboards** — `/leaderboard`: merged PRs, issues resolved via PR references, median merge speed
+- [x] **Weekly digests** — Atom feed at `/api/digest` (filters: `project`, `tech`, `beginner=1`) for feed readers or RSS-to-email
+- [x] **Repository onboarding guides** — "Get started" panel per repo; optional per-project `onboarding` override in config
+- [x] **One-click environments** — Open in Codespaces / github.dev from projects and issues
+- [x] **Code area detection** — Likely code areas from area-style labels and paths mentioned in the issue body
+- [x] **Work-in-progress indicators** — Assigned issues and author claims ("I'm working on this") read as "Possibly active"
 
-- [ ] **Watchlists** — Save and track issues across projects
-- [ ] **Personalization** — Issue recommendations and contribution dashboard; optional GitHub username for lightweight personalization without OAuth
-- [ ] **Issue deduplication** — Surface and merge duplicate or related issues
-- [ ] **Cross-project debugging** — Identify and trace related issues across multiple repositories
-- [ ] **Repository metrics** — Maintainer responsiveness, average PR merge time, and similar health indicators
-- [ ] **Notifications** — Alerts for new or updated issues matching user preferences
-- [ ] **Weekly digests** — Curated summaries of relevant issues delivered on a schedule
-- [ ] **Contribution leaderboards** — Rankings by issues resolved, PR merge speed, and related metrics
-- [ ] **Repository onboarding guides** — Project-specific contribution workflows (e.g., docs-first vs. code-first)
-- [ ] **One-click reproduction environments** — Gitpod, Codespaces, or devcontainer templates preloaded with repo and issue context
-- [ ] **Code area detection** — Map issues to likely files or directories based on commit history referencing the issue
-- [ ] **Work-in-progress indicators** — Surface "Working on this" or similar signals (requires auth)
-- [ ] **Issue subscriptions** — Subscribe to specific issues for updates
+**Next:**
+
+- [ ] Code areas from commit history and repo file trees
+- [ ] WIP signals from issue comments
+- [ ] Synced watchlists and email digests (needs accounts)
 
 ---
 
