@@ -4,6 +4,7 @@ import { Link } from "next-view-transitions";
 import { usePathname } from "next/navigation";
 import { motion } from "motion/react";
 import { SUGGEST_ISSUE_URL } from "@/lib/constants";
+import { WatchlistNavLink } from "@/components/WatchlistNavLink";
 
 export function Header() {
   const pathname = usePathname();
@@ -50,6 +51,7 @@ export function Header() {
               />
             )}
           </Link>
+          <WatchlistNavLink active={pathname === "/watchlist"} />
           {SUGGEST_ISSUE_URL && (
             <a
               href={SUGGEST_ISSUE_URL}

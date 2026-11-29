@@ -8,6 +8,7 @@ import type { NormalizedIssue } from "@/lib/types";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { CodespacesLink } from "@/components/CodespacesLink";
 import { IssueRelations } from "@/components/IssueRelations";
+import { WatchButton } from "@/components/WatchButton";
 
 interface IssueCardProps {
   issue: NormalizedIssue;
@@ -115,6 +116,7 @@ export function IssueCard({ issue, compact = false }: IssueCardProps) {
           </Tooltip>
           <div className="flex items-center gap-2">
           <CodespacesLink repo={issue.repo} className="min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0" />
+          <WatchButton issue={issue} className="min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0" />
           <a
             href={issue.url}
             target="_blank"

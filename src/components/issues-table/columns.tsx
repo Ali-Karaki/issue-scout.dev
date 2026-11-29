@@ -9,6 +9,7 @@ import type { NormalizedIssue } from "@/lib/types";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { CodespacesLink } from "@/components/CodespacesLink";
 import { IssueRelations } from "@/components/IssueRelations";
+import { WatchButton } from "@/components/WatchButton";
 
 const STATUS_STYLES: Record<NormalizedIssue["status"], string> = {
   likely_unclaimed: "bg-emerald-900/50 text-emerald-400 border-emerald-700",
@@ -160,7 +161,8 @@ export function createColumns(): ColumnDef<NormalizedIssue>[] {
       cell: ({ row }) => {
         const { url, repo } = row.original;
         return (
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+          <WatchButton issue={row.original} />
           <CodespacesLink repo={repo} />
           <a
             href={url}
