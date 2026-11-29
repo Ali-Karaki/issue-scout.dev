@@ -63,7 +63,8 @@ export function IssueFilters({
       filters.sortColumn !== initialFilters.sortColumn ||
       filters.sortDesc !== initialFilters.sortDesc ||
       filters.beginnerOnly !== initialFilters.beginnerOnly ||
-      filters.excludeStale !== initialFilters.excludeStale);
+      filters.excludeStale !== initialFilters.excludeStale ||
+      !!filters.hideDuplicates !== !!initialFilters.hideDuplicates);
 
   const unclaimedActive =
     filters.status === "likely_unclaimed" && filters.excludeStale;
@@ -221,6 +222,15 @@ export function IssueFilters({
                 className="rounded border-zinc-600 bg-zinc-800 text-amber-500 focus:ring-amber-500"
               />
               Exclude stale
+            </label>
+            <label className="flex items-center gap-2 text-sm text-zinc-400 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={!!filters.hideDuplicates}
+                onChange={(e) => update("hideDuplicates", e.target.checked)}
+                className="rounded border-zinc-600 bg-zinc-800 text-amber-500 focus:ring-amber-500"
+              />
+              Hide possible duplicates
             </label>
           </div>
             </div>

@@ -7,6 +7,7 @@ import { getClaimStatusLabel, getClaimStatusTooltip, getReadinessLabel, getReadi
 import type { NormalizedIssue } from "@/lib/types";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { CodespacesLink } from "@/components/CodespacesLink";
+import { IssueRelations } from "@/components/IssueRelations";
 
 interface IssueCardProps {
   issue: NormalizedIssue;
@@ -78,6 +79,7 @@ export function IssueCard({ issue, compact = false }: IssueCardProps) {
           </>
         )}
       </div>
+      <IssueRelations issue={issue} compact={compact} className="mt-2" />
       {!compact && issue.explanation && (
         <Tooltip content={issue.explanation}>
           <p className="text-xs text-zinc-300 mt-2">

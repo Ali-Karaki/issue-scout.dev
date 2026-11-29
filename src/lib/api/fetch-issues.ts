@@ -2,6 +2,7 @@ import { CACHE_REVALIDATE_SECONDS } from "../constants";
 import { PROJECTS } from "../projects.config";
 import { getIssuesForRepos, type RawIssueWithPrCount } from "../github";
 import { normalizeIssue } from "../analysis/normalize";
+import { annotateRelations } from "../analysis/relations";
 import type { NormalizedIssue } from "../types";
 import { hasKv, kvGet, kvSet, kvSetNx, kvDel, kvListGet, kvListSet } from "../kv";
 
@@ -86,7 +87,7 @@ async function fetchSingleProjectUncached(
     proj.id,
     token
   );
-  const issues = raw.map(normalizeIssue);
+  const issues = annotateRelations(raw, raw.map(normalizeIssue));
   const reposCovered = new Set(issues.map((i) => i.repo)).size;
 
   return {
