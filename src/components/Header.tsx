@@ -50,6 +50,21 @@ export function Header() {
               />
             )}
           </Link>
+          <Link
+            href="/leaderboard"
+            className={`relative text-base no-underline transition-colors duration-200 py-1 min-h-[44px] sm:min-h-0 flex items-center ${
+              pathname === "/leaderboard" ? "text-zinc-200" : "text-zinc-400 hover:text-zinc-200"
+            }`}
+          >
+            Leaderboard
+            {pathname === "/leaderboard" && (
+              <motion.span
+                className="absolute bottom-0 left-0 right-0 h-0.5 bg-amber-500 rounded"
+                layoutId="header-active"
+                transition={{ type: "spring", stiffness: 380, damping: 30 }}
+              />
+            )}
+          </Link>
           {SUGGEST_ISSUE_URL && (
             <a
               href={SUGGEST_ISSUE_URL}
