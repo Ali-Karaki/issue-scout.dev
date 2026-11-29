@@ -1,9 +1,15 @@
 import type { IssueStatus } from "../types";
 import { STALE_THRESHOLD_MS } from "../constants";
 
+/**
+ * @param hasWipSignal assignment or an author claim. Counts as possible WIP
+ *   only while the issue has recent activity: an open PR outlives staleness,
+ *   a stale assignment is more likely abandoned.
+ */
 export function computeStatus(
   matchedOpenPrs: number,
-  updatedAt: string
+  updatedAt: string,
+  hasWipSignal = false
 ): { status: IssueStatus; isStale: boolean } {
   const updated = new Date(updatedAt).getTime();
   const now = Date.now();
@@ -21,6 +27,13 @@ export function computeStatus(
     return {
       status: "stale",
       isStale: true,
+    };
+  }
+
+  if (hasWipSignal) {
+    return {
+      status: "possible_wip",
+      isStale: false,
     };
   }
 

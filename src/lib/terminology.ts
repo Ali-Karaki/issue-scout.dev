@@ -10,7 +10,8 @@ export const CLAIM_STATUS: Record<IssueStatus, { label: string; tooltip: string 
   },
   possible_wip: {
     label: "Possibly active",
-    tooltip: "May be referenced by open PRs; someone could be working on it",
+    tooltip:
+      "Referenced by open PRs, assigned, or claimed in the issue; someone could be working on it",
   },
   stale: {
     label: "Stale",

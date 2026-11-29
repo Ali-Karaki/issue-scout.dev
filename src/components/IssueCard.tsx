@@ -9,6 +9,7 @@ import { Tooltip } from "@/components/ui/Tooltip";
 import { CodespacesLink } from "@/components/CodespacesLink";
 import { IssueRelations } from "@/components/IssueRelations";
 import { WatchButton } from "@/components/WatchButton";
+import { AssignedBadge, CodeAreaChips } from "@/components/IssueSignals";
 
 interface IssueCardProps {
   issue: NormalizedIssue;
@@ -61,6 +62,7 @@ export function IssueCard({ issue, compact = false }: IssueCardProps) {
               )}
             </span>
           </Tooltip>
+          <AssignedBadge wipSignals={issue.wipSignals} />
           {issue.isBeginnerFriendly && (
             <span className="text-xs px-2 py-0.5 rounded bg-amber-900/50 text-amber-400 border border-amber-700">
               Beginner
@@ -81,6 +83,7 @@ export function IssueCard({ issue, compact = false }: IssueCardProps) {
         )}
       </div>
       <IssueRelations issue={issue} compact={compact} className="mt-2" />
+      {!compact && <CodeAreaChips codeAreas={issue.codeAreas} className="mt-2" />}
       {!compact && issue.explanation && (
         <Tooltip content={issue.explanation}>
           <p className="text-xs text-zinc-300 mt-2">

@@ -10,6 +10,7 @@ import { Tooltip } from "@/components/ui/Tooltip";
 import { CodespacesLink } from "@/components/CodespacesLink";
 import { IssueRelations } from "@/components/IssueRelations";
 import { WatchButton } from "@/components/WatchButton";
+import { AssignedBadge, CodeAreaChips } from "@/components/IssueSignals";
 
 const STATUS_STYLES: Record<NormalizedIssue["status"], string> = {
   likely_unclaimed: "bg-emerald-900/50 text-emerald-400 border-emerald-700",
@@ -49,6 +50,7 @@ export function createColumns(): ColumnDef<NormalizedIssue>[] {
               {title}
             </a>
             <IssueRelations issue={issue} className="mt-1" />
+            <CodeAreaChips codeAreas={issue.codeAreas} className="mt-1" />
           </div>
         );
       },
@@ -90,22 +92,25 @@ export function createColumns(): ColumnDef<NormalizedIssue>[] {
       accessorKey: "status",
       header: "Claim",
       cell: ({ row }) => {
-        const { status } = row.original;
+        const { status, wipSignals } = row.original;
         return (
-          <Tooltip content={getClaimStatusTooltip(status)}>
-            <span
-              className={`text-xs px-2 py-0.5 rounded border font-medium w-fit ${status === "possible_wip" ? "inline-flex flex-col items-center" : ""} ${STATUS_STYLES[status]}`}
-            >
-              {status === "possible_wip" ? (
-                <>
-                  <span>Possibly</span>
-                  <span>active</span>
-                </>
-              ) : (
-                getClaimStatusLabel(status)
-              )}
-            </span>
-          </Tooltip>
+          <div className="flex flex-col gap-1 items-start">
+            <Tooltip content={getClaimStatusTooltip(status)}>
+              <span
+                className={`text-xs px-2 py-0.5 rounded border font-medium w-fit ${status === "possible_wip" ? "inline-flex flex-col items-center" : ""} ${STATUS_STYLES[status]}`}
+              >
+                {status === "possible_wip" ? (
+                  <>
+                    <span>Possibly</span>
+                    <span>active</span>
+                  </>
+                ) : (
+                  getClaimStatusLabel(status)
+                )}
+              </span>
+            </Tooltip>
+            <AssignedBadge wipSignals={wipSignals} />
+          </div>
         );
       },
     },

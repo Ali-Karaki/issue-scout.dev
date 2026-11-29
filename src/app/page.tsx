@@ -86,7 +86,7 @@ export default async function HomePage() {
             <AnimatedItem>
               <p className="text-zinc-300 text-base leading-relaxed">
                 Surfaces issues that don&apos;t appear to have an active PR
-                referencing them.
+                referencing them or an assignee.
               </p>
             </AnimatedItem>
             <AnimatedItem>

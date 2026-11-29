@@ -6,6 +6,9 @@ import {
   computeReadiness,
   isBeginnerFriendly,
 } from "./readiness";
+import type { WipSignals } from "../types";
+import { computeWipSignals, describeWipSignals, hasWipSignal } from "./wip";
+import { detectCodeAreas } from "./code-areas";
 
 function getLabelNames(labels: GitHubLabel[]): string[] {
   return labels.map((l) => (typeof l === "string" ? l : l.name));
@@ -15,7 +18,8 @@ function buildExplanation(
   status: "likely_unclaimed" | "possible_wip" | "stale",
   matchedOpenPrs: number,
   isStale: boolean,
-  labels: string[]
+  labels: string[],
+  wipSignals?: WipSignals
 ): string {
   const parts: string[] = [];
 
@@ -24,6 +28,8 @@ function buildExplanation(
   } else if (matchedOpenPrs > 0) {
     parts.push(`Referenced by ${matchedOpenPrs} open PR(s)`);
   }
+
+  parts.push(...describeWipSignals(wipSignals));
 
   if (isStale) {
     parts.push("No recent activity");
@@ -39,10 +45,13 @@ function buildExplanation(
 export function normalizeIssue(raw: RawIssueWithPrCount): NormalizedIssue {
   const { issue, repo, project, matchedOpenPrs, languages } = raw;
   const labels = getLabelNames(issue.labels ?? []);
+  const wipSignals = computeWipSignals(issue);
+  const codeAreas = detectCodeAreas({ labels, body: issue.body, repo });
 
   const { status, isStale } = computeStatus(
     matchedOpenPrs,
-    issue.updated_at ?? issue.created_at
+    issue.updated_at ?? issue.created_at,
+    hasWipSignal(wipSignals)
   );
 
   const readiness = computeReadiness(
@@ -57,7 +66,8 @@ export function normalizeIssue(raw: RawIssueWithPrCount): NormalizedIssue {
     status,
     matchedOpenPrs,
     isStale,
-    labels
+    labels,
+    wipSignals
   );
 
   return {
@@ -79,5 +89,7 @@ export function normalizeIssue(raw: RawIssueWithPrCount): NormalizedIssue {
     readiness,
     isStale,
     explanation,
+    ...(wipSignals && { wipSignals }),
+    ...(codeAreas && { codeAreas }),
   };
 }

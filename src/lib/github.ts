@@ -15,6 +15,12 @@ export interface GitHubIssue {
   labels: GitHubLabel[];
   pull_request?: unknown;
   body?: string | null;
+  assignee?: GitHubUser | null;
+  assignees?: GitHubUser[] | null;
+}
+
+export interface GitHubUser {
+  login: string;
 }
 
 export interface GitHubPullRequest extends GitHubIssue {
