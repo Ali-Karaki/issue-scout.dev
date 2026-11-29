@@ -184,8 +184,34 @@ describe("updatePool", () => {
   });
 });
 
+describe("10 MB request cap", () => {
+  it("falls back to single GETs when an MGET batch fails", async () => {
+    const ids = PROJECTS.slice(0, 7).map((p) => p.id);
+    for (const id of ids) store.set(`issues:${id}`, encodeValue(project(id, 2)));
+    mockKvMGet.mockResolvedValueOnce(null as never); // first chunk too large
+
+    const got = await readProjects(ids);
+
+    expect(got).toHaveLength(7);
+  });
+
+  it("refuses to write a value over the cap", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const big = project("p", 1);
+    // Random titles don't compress, so this exceeds MAX_VALUE_BYTES after gzip+base64.
+    big.issues[0]!.title = Array.from({ length: 11_000_000 }, () =>
+      String.fromCharCode(33 + Math.floor(Math.random() * 90))
+    ).join("");
+    const { writeProject } = await import("../issues-store");
+
+    expect(await writeProject("p", big)).toBe(false);
+    expect(store.has("issues:p")).toBe(false);
+    warn.mockRestore();
+  });
+});
+
 describe("readProjects", () => {
-  it("reads in MGET chunks of at most 10 and caches", async () => {
+  it("reads in small MGET chunks and caches", async () => {
     const ids = PROJECTS.slice(0, 25).map((p) => p.id);
     for (const id of ids) store.set(`issues:${id}`, encodeValue(project(id, 2)));
 
@@ -194,7 +220,7 @@ describe("readProjects", () => {
 
     expect(first).toHaveLength(25);
     expect(second).toHaveLength(25);
-    expect(mockKvMGet.mock.calls.every(([keys]) => keys.length <= 10)).toBe(true);
+    expect(mockKvMGet.mock.calls.every(([keys]) => keys.length <= 5)).toBe(true);
     // Memory cache holds at most 12 entries, so the second read refetches only the evicted ones.
     const fetched = mockKvMGet.mock.calls.flatMap(([keys]) => keys).length;
     expect(fetched).toBeLessThan(50);

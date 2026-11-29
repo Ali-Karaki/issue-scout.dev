@@ -60,8 +60,13 @@ export const LEGACY_ALL_KEY = "issues:all";
 export const POOL_TOP_PER_PROJECT = 100;
 /** Extra beginner-friendly issues per project beyond the top slice. */
 export const POOL_BEGINNER_EXTRA = 50;
-/** Max keys per MGET; keeps each response well under Upstash request limits. */
-const MGET_CHUNK = 10;
+/**
+ * Max keys per MGET. Upstash's free plan caps a request at 10 MB, so batches
+ * stay small and fall back to single GETs if a batch is still too big.
+ */
+const MGET_CHUNK = 5;
+/** Refuse to write a value that would exceed the 10 MB request cap. */
+export const MAX_VALUE_BYTES = 9_500_000;
 
 export const projectKey = (id: string) => `issues:${id}`;
 
@@ -252,6 +257,21 @@ async function readRaw<T>(key: string): Promise<T | null> {
   return decodeValue<T>(await kvGet<unknown>(key));
 }
 
+/** MGET in small chunks; a chunk that fails (e.g. too large) is retried key by key. */
+async function mgetRaw(keys: string[]): Promise<unknown[]> {
+  const out: unknown[] = [];
+  for (let k = 0; k < keys.length; k += MGET_CHUNK) {
+    const chunk = keys.slice(k, k + MGET_CHUNK);
+    const raws = await kvMGet<unknown>(chunk);
+    if (raws) {
+      out.push(...raws);
+    } else {
+      for (const key of chunk) out.push(await kvGet<unknown>(key));
+    }
+  }
+  return out;
+}
+
 /** Full issue list for one project (memory-cached). */
 export async function readProject(id: string, opts?: { fresh?: boolean }): Promise<ProjectIssues | null> {
   const load = async () => {
@@ -270,18 +290,14 @@ export async function readProjects(ids: string[]): Promise<ProjectIssues[]> {
     if (hit) out.push(hit);
     else toFetch.push(id);
   }
-  for (let k = 0; k < toFetch.length; k += MGET_CHUNK) {
-    const chunk = toFetch.slice(k, k + MGET_CHUNK);
-    const raws = await kvMGet<unknown>(chunk.map(projectKey));
-    if (!raws) continue;
-    raws.forEach((raw, j) => {
-      const v = decodeValue<unknown>(raw);
-      if (isProjectIssues(v)) {
-        memSet(projectKey(chunk[j]!), v);
-        out.push(v);
-      }
-    });
-  }
+  const raws = await mgetRaw(toFetch.map(projectKey));
+  raws.forEach((raw, j) => {
+    const v = decodeValue<unknown>(raw);
+    if (isProjectIssues(v)) {
+      memSet(projectKey(toFetch[j]!), v);
+      out.push(v);
+    }
+  });
   return out;
 }
 
@@ -317,13 +333,23 @@ export async function readProjectSummary(): Promise<ProjectSummary | null> {
 // ---------- writes (cron only) ----------
 
 export async function writeProject(id: string, data: ProjectIssues): Promise<boolean> {
-  const ok = await kvSet(projectKey(id), encodeValue(data), CACHE_REVALIDATE_SECONDS);
+  const blob = encodeValue(data);
+  if (blob.gz.length > MAX_VALUE_BYTES) {
+    console.warn(`[issues-store] ${id}: ${blob.gz.length} bytes compressed exceeds the request cap; not written`);
+    return false;
+  }
+  const ok = await kvSet(projectKey(id), blob, CACHE_REVALIDATE_SECONDS);
   if (ok) memSet(projectKey(id), data);
   return ok;
 }
 
 async function writePool(pool: IssuePool): Promise<boolean> {
-  const ok = await kvSet(POOL_KEY, encodeValue(pool), CACHE_REVALIDATE_SECONDS);
+  const blob = encodeValue(pool);
+  if (blob.gz.length > MAX_VALUE_BYTES) {
+    console.warn(`[issues-store] pool: ${blob.gz.length} bytes compressed exceeds the request cap; not written`);
+    return false;
+  }
+  const ok = await kvSet(POOL_KEY, blob, CACHE_REVALIDATE_SECONDS);
   if (!ok) return false;
   memSet(POOL_KEY, pool);
   mem.delete("combined");
@@ -341,16 +367,13 @@ export async function buildPoolFromStore(): Promise<IssuePool> {
   const ids = PROJECTS.map((p) => p.id);
   for (let k = 0; k < ids.length; k += MGET_CHUNK) {
     const chunk = ids.slice(k, k + MGET_CHUNK);
-    const raws = await kvMGet<unknown>(chunk.map(projectKey));
-    if (!raws) continue;
+    const raws = await mgetRaw(chunk.map(projectKey));
     for (let j = 0; j < chunk.length; j++) {
       const raw = raws[j];
       const v = decodeValue<unknown>(raw);
       if (!isProjectIssues(v)) continue;
       pool.projects[chunk[j]!] = poolEntryFor(v);
-      if (!isCompressed(raw)) {
-        await kvSet(projectKey(chunk[j]!), encodeValue(v), CACHE_REVALIDATE_SECONDS);
-      }
+      if (!isCompressed(raw)) await writeProject(chunk[j]!, v);
     }
   }
   return pool;
