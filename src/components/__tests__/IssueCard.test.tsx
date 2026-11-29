@@ -26,6 +26,17 @@ const mockIssue: NormalizedIssue = {
 };
 
 describe("IssueCard", () => {
+  it("renders an Open in Codespaces link for the issue's repo", () => {
+    const { container } = renderWithProviders(<IssueCard issue={mockIssue} />);
+    const link = within(container).getByRole("link", { name: /Open owner\/repo in Codespaces/i });
+    expect(link).toHaveAttribute("href", "https://codespaces.new/owner/repo");
+  });
+
+  it("omits the Codespaces link for a malformed repo", () => {
+    const { container } = renderWithProviders(<IssueCard issue={{ ...mockIssue, repo: "bad" }} />);
+    expect(within(container).queryByRole("link", { name: /Codespaces/i })).toBeNull();
+  });
+
   it("renders issue title and link", () => {
     const { container } = renderWithProviders(<IssueCard issue={mockIssue} />);
     const link = within(container).getByRole("link", { name: /Fix the bug in component/i });

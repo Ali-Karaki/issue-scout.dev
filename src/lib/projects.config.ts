@@ -9,6 +9,21 @@ export type ProjectCategory =
   | "ai"
   | "other";
 
+export type OnboardingWorkflow = "docs-first" | "code-first";
+
+/**
+ * Optional, maintainer-verified onboarding hints for a project. Only fill this
+ * in from the project's own published docs; the UI falls back to generic
+ * GitHub links when it is absent.
+ */
+export interface ProjectOnboarding {
+  workflow?: OnboardingWorkflow;
+  /** Absolute http(s) URL to the project's own contributor guide. */
+  guideUrl?: string;
+  /** Short plain-text note shown in the Get started panel. */
+  notes?: string;
+}
+
 export interface ProjectConfig {
   id: string;
   name: string;
@@ -16,6 +31,7 @@ export interface ProjectConfig {
   repos: string[];
   featured?: boolean;
   category?: ProjectCategory;
+  onboarding?: ProjectOnboarding;
 }
 
 // Top 200 public OSS software projects by GitHub stars (proxy for popularity).

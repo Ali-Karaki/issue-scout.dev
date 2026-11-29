@@ -13,6 +13,11 @@ export const metadata: Metadata = {
   },
   alternates: {
     canonical: `${SITE_URL}/issues`,
+    types: {
+      "application/atom+xml": [
+        { url: "/api/digest", title: "IssueScout weekly digest" },
+      ],
+    },
   },
 };
 

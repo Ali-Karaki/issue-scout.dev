@@ -9,6 +9,7 @@ import { IssuesTable } from "@/components/issues-table/IssuesTable";
 import { Pagination } from "@/components/Pagination";
 import { AnimatePresence, motion } from "motion/react";
 import { LoadingSpinner } from "@/components/LoadingSpinner";
+import { DigestFeedLink } from "@/components/DigestFeedLink";
 import { INITIAL_FILTERS, type FilterState } from "@/lib/filters";
 import { filtersToParams, paramsToFilters } from "@/lib/url-filters";
 import { useIssuesFetch } from "@/hooks/use-issues-fetch";
@@ -145,6 +146,8 @@ export default function IssuesPage() {
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
       <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center justify-between gap-4 mb-4">
         <h1 className="text-xl font-semibold text-zinc-100">Issues</h1>
+        <div className="flex items-center gap-4">
+        <DigestFeedLink projects={filters.project} tech={filters.tech} beginner={filters.beginnerOnly} />
         <button
           type="button"
           onClick={fetchData}
@@ -154,6 +157,7 @@ export default function IssuesPage() {
         >
           {isRevalidating ? "Refreshing…" : "Refresh"}
         </button>
+        </div>
       </div>
 
       <IssueFilters
