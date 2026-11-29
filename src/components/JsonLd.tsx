@@ -1,27 +1,20 @@
-import { SITE_URL } from "@/lib/constants";
+import { serializeJsonLd, websiteJsonLd } from "@/lib/seo";
 
-const schema = {
-  "@context": "https://schema.org",
-  "@type": "WebSite",
-  name: "IssueScout",
-  url: SITE_URL,
-  description:
-    "Find OSS issues that don't appear to have an open PR referencing them",
-  potentialAction: {
-    "@type": "SearchAction",
-    target: {
-      "@type": "EntryPoint",
-      urlTemplate: `${SITE_URL}/issues?q={search_term_string}`,
-    },
-    "query-input": "required name=search_term_string",
-  },
-};
-
-export function JsonLd() {
+/**
+ * Inline JSON-LD. Defaults to the site-wide WebSite/Organization graph.
+ * Pass an array to emit several blocks.
+ */
+export function JsonLd({ data = websiteJsonLd() }: { data?: unknown }) {
+  const blocks = Array.isArray(data) ? data : [data];
   return (
-    <script
-      type="application/ld+json"
-      dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }}
-    />
+    <>
+      {blocks.map((block, i) => (
+        <script
+          key={i}
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: serializeJsonLd(block) }}
+        />
+      ))}
+    </>
   );
 }

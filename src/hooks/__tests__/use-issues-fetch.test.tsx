@@ -1,7 +1,7 @@
 import { vi, describe, it, expect, beforeEach } from "vitest";
 import { renderHook } from "@testing-library/react";
 import useSWR from "swr";
-import { useIssuesFetch } from "../use-issues-fetch";
+import { buildUrl, useIssuesFetch } from "../use-issues-fetch";
 import type { IssuesResponse } from "@/lib/api/fetch-issues";
 import { INITIAL_FILTERS } from "@/lib/filters";
 
@@ -75,6 +75,49 @@ describe("useIssuesFetch", () => {
     expect(result.current.totalPages).toBe(1);
     expect(result.current.hasNextPage).toBe(false);
     expect(useSWRMock).toHaveBeenCalledWith(null, expect.any(Function), expect.any(Object));
+  });
+
+  it("uses server data as fallback for the initial key only, without refetching on mount", () => {
+    useSWRMock.mockImplementation(
+      (_key, _fetcher, config) =>
+        ({
+          data: (config as { fallbackData?: IssuesResponse }).fallbackData,
+          error: null,
+          isLoading: false,
+          isValidating: false,
+          mutate: mockMutate,
+        }) as ReturnType<typeof useSWR>
+    );
+    const initial = makeMockResponse(1);
+    const { result, rerender } = renderHook(
+      ({ page }) => useIssuesFetch("/api/issues", INITIAL_FILTERS, page, initial),
+      { initialProps: { page: 1 } }
+    );
+    const firstConfig = useSWRMock.mock.calls[0]![2] as Record<string, unknown>;
+    expect(useSWRMock.mock.calls[0]![0]).toBe(buildUrl("/api/issues", 1, INITIAL_FILTERS));
+    expect(firstConfig.fallbackData).toBe(initial);
+    expect(firstConfig.revalidateOnMount).toBe(false);
+    expect(result.current.data).toBe(initial);
+
+    rerender({ page: 2 });
+    const lastConfig = useSWRMock.mock.calls.at(-1)![2] as Record<string, unknown>;
+    expect(useSWRMock.mock.calls.at(-1)![0]).toContain("page=2");
+    expect(lastConfig.fallbackData).toBeUndefined();
+    expect(lastConfig.revalidateOnMount).toBeUndefined();
+  });
+
+  it("fetches normally when there is no server data", () => {
+    useSWRMock.mockReturnValue({
+      data: undefined,
+      error: null,
+      isLoading: true,
+      isValidating: true,
+      mutate: mockMutate,
+    } as ReturnType<typeof useSWR>);
+    renderHook(() => useIssuesFetch("/api/issues", INITIAL_FILTERS, 1, null));
+    const config = useSWRMock.mock.calls[0]![2] as Record<string, unknown>;
+    expect(config.fallbackData).toBeUndefined();
+    expect(config.revalidateOnMount).toBeUndefined();
   });
 
   it("returns data when SWR has data", () => {

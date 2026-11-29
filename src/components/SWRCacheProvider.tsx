@@ -1,42 +1,32 @@
 "use client";
 
+import { useEffect } from "react";
 import { SWRConfig } from "swr";
 
-const CACHE_KEY = "issuescout-swr-cache";
+/** Key used by the old localStorage-backed SWR cache; removed on load. */
+export const LEGACY_CACHE_KEY = "issuescout-swr-cache";
 
-function createLocalStorageProvider() {
-  let map: Map<string, unknown> | null = null;
-  return () => {
-    if (map) return map;
-    if (typeof window === "undefined") return new Map();
-    try {
-      const stored = localStorage.getItem(CACHE_KEY);
-      map = new Map(stored ? JSON.parse(stored) : []);
-    } catch {
-      map = new Map();
-    }
-    window.addEventListener("beforeunload", () => {
-      if (map) {
-        try {
-          localStorage.setItem(
-            CACHE_KEY,
-            JSON.stringify(Array.from(map.entries()))
-          );
-        } catch {
-          // ignore quota exceeded
-        }
-      }
-    });
-    return map;
-  };
-}
+const SWR_CONFIG = {};
 
-const provider = createLocalStorageProvider();
-
+/**
+ * App-wide SWR config with the default in-memory cache.
+ *
+ * Responses used to be persisted to localStorage, but pages are now server
+ * rendered and pass their data to SWR as fallbackData. A persisted entry would
+ * win over that fallback during hydration (stale data, hydration mismatch), and
+ * SWR revalidated on mount anyway, so persistence never saved a request.
+ */
 export function SWRCacheProvider({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  return <SWRConfig value={{ provider }}>{children}</SWRConfig>;
+  useEffect(() => {
+    try {
+      localStorage.removeItem(LEGACY_CACHE_KEY);
+    } catch {
+      // storage unavailable
+    }
+  }, []);
+  return <SWRConfig value={SWR_CONFIG}>{children}</SWRConfig>;
 }

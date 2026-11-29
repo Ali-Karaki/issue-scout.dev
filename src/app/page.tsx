@@ -1,16 +1,46 @@
 import { Link } from "next-view-transitions";
 import { PROJECTS } from "@/lib/projects.config";
 import { SUGGEST_ISSUE_URL } from "@/lib/constants";
-import { getProjectSummary } from "@/lib/api/fetch-issues";
+import type { Metadata } from "next";
+import { getCachedProjectSummary, getIssuesPage } from "@/lib/api/issues-page";
+import { INITIAL_FILTERS } from "@/lib/filters";
+import { pageMetadata } from "@/lib/seo";
 import { FeaturedIssues } from "@/components/FeaturedIssues";
 import { AnimatedSection, AnimatedItem } from "@/components/AnimatedSection";
 
+/**
+ * Static (ISR). Before, the direct Upstash read (a no-store fetch) made this
+ * page dynamic: one Upstash read per visit. Reads now go through the data
+ * cache, regenerated when a refresh cycle completes ("issues:aggregate") or daily.
+ */
+export const revalidate = 86400;
+
+export const metadata: Metadata = {
+  ...pageMetadata({
+    title: "IssueScout",
+    socialTitle: "IssueScout: open-source issues nobody is working on yet",
+    description:
+      "Find open-source issues that don't appear to have an open PR or assignee. Curated projects, refreshed daily, with beginner-friendly filters.",
+    path: "/",
+  }),
+  title: { absolute: "IssueScout: find open-source issues nobody is working on yet" },
+};
+
+const FEATURED_COUNT = 6;
+
 export default async function HomePage() {
-  const summary = await getProjectSummary();
+  const [summary, featured] = await Promise.all([
+    getCachedProjectSummary().catch(() => null),
+    getIssuesPage({
+      source: null,
+      filters: INITIAL_FILTERS,
+      page: 1,
+      limit: FEATURED_COUNT,
+    }).catch(() => null),
+  ]);
   const topProjects = PROJECTS.slice(0, 5);
-  const totalProjects = PROJECTS.length;
   return (
-    <main>
+    <div>
       <AnimatedSection delay={0}>
         <section className="max-w-4xl mx-auto px-4 sm:px-6 pt-24 pb-20 text-center">
           <h1 className="text-4xl sm:text-5xl md:text-6xl font-semibold tracking-tight text-white mb-5">
@@ -64,7 +94,7 @@ export default async function HomePage() {
 
       <AnimatedSection delay={0.1}>
         <section className="max-w-5xl mx-auto px-4 sm:px-6 pb-12">
-          <FeaturedIssues />
+          <FeaturedIssues initialIssues={featured?.issues ?? null} />
         </section>
       </AnimatedSection>
 
@@ -97,6 +127,6 @@ export default async function HomePage() {
           </AnimatedSection>
         </section>
       </AnimatedSection>
-    </main>
+    </div>
   );
 }

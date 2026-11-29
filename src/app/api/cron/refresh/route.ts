@@ -2,6 +2,7 @@ import { revalidateTag } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
 import { refreshAllProjects } from "@/lib/api/fetch-issues";
 import { verifyCronSecret } from "@/lib/cron-auth";
+import { ISSUES_TAG } from "@/lib/cache-tags";
 
 export async function POST(request: NextRequest) {
   if (!verifyCronSecret(request)) {
@@ -16,8 +17,10 @@ export async function POST(request: NextRequest) {
   }
   try {
     const result = await refreshAllProjects(token);
-    if (result.ok) {
-      revalidateTag("issues", "max");
+    // Any successful project means Redis changed (issues:all/summary are rebuilt
+    // from whatever succeeded), so cached reads must be revalidated.
+    if (result.ok || result.projects.some((p) => p.ok)) {
+      revalidateTag(ISSUES_TAG, "max");
     }
     return NextResponse.json(result, {
       status: result.ok ? 200 : 207,

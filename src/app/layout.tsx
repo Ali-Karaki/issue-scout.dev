@@ -34,8 +34,9 @@ export const metadata: Metadata = {
     description:
       "Find OSS issues that don't appear to have an open PR referencing them",
   },
+  // No canonical here: every page without its own would inherit it and point
+  // at the home page. Pages set theirs via pageMetadata().
   alternates: {
-    canonical: siteUrl,
     types: {
       "application/atom+xml": [
         { url: "/api/digest", title: "IssueScout weekly digest" },

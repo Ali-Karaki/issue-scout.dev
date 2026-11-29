@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Link } from "next-view-transitions";
 import { motion } from "motion/react";
 import { IssueCard } from "./IssueCard";
+import { useHydrated } from "@/hooks/use-hydrated";
 import type { NormalizedIssue } from "@/lib/types";
 import { staggerContainer, staggerItem, fadeIn, defaultTransition } from "@/lib/animations";
 
@@ -11,18 +12,25 @@ interface IssuesResponse {
   issues: NormalizedIssue[];
 }
 
-export function FeaturedIssues() {
-  const [issues, setIssues] = useState<NormalizedIssue[]>([]);
-  const [loading, setLoading] = useState(true);
+/**
+ * @param initialIssues Server-rendered issues. When given (even empty), nothing
+ *   is fetched on the client.
+ */
+export function FeaturedIssues({ initialIssues }: { initialIssues?: NormalizedIssue[] | null } = {}) {
+  const hasInitial = Array.isArray(initialIssues);
+  const [issues, setIssues] = useState<NormalizedIssue[]>(initialIssues ?? []);
+  const [loading, setLoading] = useState(!hasInitial);
+  const hydrated = useHydrated();
 
   useEffect(() => {
+    if (hasInitial) return;
     fetch("/api/issues?limit=6&page=1")
       .then((res) => (res.ok ? res.json() : null))
       .then((data: IssuesResponse | null) => {
         if (data?.issues?.length) setIssues(data.issues);
       })
       .finally(() => setLoading(false));
-  }, []);
+  }, [hasInitial]);
 
   if (loading) {
     return (
@@ -48,7 +56,7 @@ export function FeaturedIssues() {
       <motion.p
         className="text-zinc-500 text-center py-12"
         variants={fadeIn}
-        initial="hidden"
+        initial={hydrated ? "hidden" : false}
         animate="visible"
         transition={defaultTransition}
       >
@@ -71,7 +79,8 @@ export function FeaturedIssues() {
       <motion.div
         className="space-y-4"
         variants={staggerContainer}
-        initial="hidden"
+        // Server-rendered cards start visible; client-fetched ones fade in.
+        initial={hydrated ? "hidden" : false}
         animate="visible"
         transition={defaultTransition}
       >

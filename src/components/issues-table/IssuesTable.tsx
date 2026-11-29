@@ -7,6 +7,7 @@ import { createColumns } from "./columns";
 import type { NormalizedIssue } from "@/lib/types";
 import type { SortColumn } from "@/lib/filters";
 import { staggerContainer, staggerItemFade, defaultTransition } from "@/lib/animations";
+import { useHydrated } from "@/hooks/use-hydrated";
 
 const SORTABLE_COLUMNS: SortColumn[] = [
   "title",
@@ -31,6 +32,8 @@ export function IssuesTable({
   onSortChange,
 }: IssuesTableProps) {
   const columns = useMemo(() => createColumns(), []);
+  // Server-rendered rows start visible; a table mounted on the client fades in.
+  const hydrated = useHydrated();
 
   // eslint-disable-next-line react-hooks/incompatible-library -- TanStack Table returns functions
   const table = useReactTable({
@@ -82,7 +85,7 @@ export function IssuesTable({
                         <motion.span
                           className="text-amber-500 shrink-0 inline-block"
                           key={isActive ? (sortDesc ? "desc" : "asc") : "none"}
-                          initial={{ opacity: 0 }}
+                          initial={hydrated ? { opacity: 0 } : false}
                           animate={{ opacity: 1 }}
                           transition={{ duration: 0.15 }}
                         >
@@ -103,7 +106,7 @@ export function IssuesTable({
         </thead>
         <motion.tbody
           variants={staggerContainer}
-          initial="hidden"
+          initial={hydrated ? "hidden" : false}
           animate="visible"
           transition={defaultTransition}
         >

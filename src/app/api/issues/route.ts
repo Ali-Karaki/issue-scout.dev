@@ -1,13 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { hasKv } from "@/lib/kv";
+import { fetchIssuesFromGitHub } from "@/lib/api/fetch-issues";
 import {
-  getCachedIssuesForProjects,
-  fetchIssuesFromGitHub,
-} from "@/lib/api/fetch-issues";
+  buildIssuesPage,
+  getIssuesPage,
+  issuesSource,
+  parseLimit,
+  parsePage,
+} from "@/lib/api/issues-page";
 import { CDN_CACHE_SECONDS } from "@/lib/constants";
 import { PROJECTS } from "@/lib/projects.config";
-import { applyFiltersAndSort } from "@/lib/filters";
 import { paramsToFilters } from "@/lib/url-filters";
 
 export async function GET(request: NextRequest) {
@@ -30,12 +33,8 @@ export async function GET(request: NextRequest) {
   }
   const { searchParams } = new URL(request.url);
   const projectParams = searchParams.getAll("project").filter(Boolean);
-  const rawPage = parseInt(searchParams.get("page") ?? "1", 10);
-  const rawLimit = parseInt(searchParams.get("limit") ?? "50", 10);
-  const page = Number.isFinite(rawPage) ? Math.max(1, rawPage) : 1;
-  const limit = Number.isFinite(rawLimit)
-    ? Math.min(100, Math.max(1, rawLimit))
-    : 50;
+  const page = parsePage(searchParams.get("page"));
+  const limit = parseLimit(searchParams.get("limit"));
 
   for (const p of projectParams) {
     if (!PROJECTS.some((e) => e.id === p)) {
@@ -43,46 +42,26 @@ export async function GET(request: NextRequest) {
     }
   }
 
-  const projectParam =
-    projectParams.length === 1 ? projectParams[0] : null;
+  const filters = paramsToFilters(searchParams);
+  const source = issuesSource(filters);
 
   try {
-    // Cache only when Redis is configured: the cron refresh fills it. Fetching
-    // from GitHub inside a request is a local-dev fallback (no Redis) only.
-    let data = hasKv() ? await getCachedIssuesForProjects(projectParams) : null;
-    if (!data && token && !hasKv()) {
-      data = await fetchIssuesFromGitHub(projectParam, token);
+    // Same data-cache entry the server-rendered /issues page uses for this view.
+    let body = hasKv()
+      ? await getIssuesPage({ source, filters, page, limit })
+      : null;
+    // The cron refresh fills Redis; crawling GitHub inside a request is a
+    // local-dev fallback only (no Redis configured).
+    if (!body && token && !hasKv()) {
+      const data = await fetchIssuesFromGitHub(source, token);
+      if (data) body = buildIssuesPage(data, filters, page, limit);
     }
-    if (!data) {
+    if (!body) {
       return NextResponse.json(
         { error: "Data not yet available. Try again later." },
         { status: 503, headers: { "Retry-After": "300" } }
       );
     }
-    const filters = paramsToFilters(searchParams);
-    const filteredIssues = applyFiltersAndSort(data.issues, filters);
-    const total = filteredIssues.length;
-    const start = (page - 1) * limit;
-    const paginatedIssues = filteredIssues.slice(start, start + limit);
-    const filteredSummary = {
-      total,
-      likelyUnclaimed: filteredIssues.filter((i) => i.status === "likely_unclaimed").length,
-      beginnerFriendly: filteredIssues.filter((i) => i.isBeginnerFriendly).length,
-      stale: filteredIssues.filter((i) => i.isStale).length,
-      reposCovered: new Set(filteredIssues.map((i) => i.repo)).size,
-      failedRepos: data.summary.failedRepos,
-    };
-    const body = {
-      issues: paginatedIssues,
-      summary: data.summary,
-      filteredSummary,
-      pagination: {
-        page,
-        limit,
-        total,
-        hasMore: start + paginatedIssues.length < total,
-      },
-    };
     return NextResponse.json(body, {
       headers: {
         "Cache-Control": `public, s-maxage=${CDN_CACHE_SECONDS}, stale-while-revalidate=${CDN_CACHE_SECONDS}`,

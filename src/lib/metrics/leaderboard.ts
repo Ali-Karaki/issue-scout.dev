@@ -13,6 +13,9 @@ export const MIN_PRS_FOR_SPEED = 3;
 export const LEADERBOARD_POOL_SIZE = 300;
 
 export const LEADERBOARD_SORTS: readonly LeaderboardSort[] = ["merged", "resolved", "speed"];
+/** Rows per leaderboard request (page and API default). */
+export const LEADERBOARD_DEFAULT_LIMIT = 50;
+export const LEADERBOARD_MAX_LIMIT = 100;
 
 export function isLeaderboardSort(v: unknown): v is LeaderboardSort {
   return typeof v === "string" && (LEADERBOARD_SORTS as readonly string[]).includes(v);

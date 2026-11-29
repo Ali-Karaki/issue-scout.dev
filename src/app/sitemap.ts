@@ -1,21 +1,17 @@
 import type { MetadataRoute } from "next";
-import { PROJECTS } from "@/lib/projects.config";
+import { getProjectLastModified } from "@/lib/api/issues-page";
+import { getLeaderboardPage } from "@/lib/metrics/leaderboard-page";
+import { LEADERBOARD_DEFAULT_LIMIT } from "@/lib/metrics/leaderboard";
+import { buildSitemap } from "@/lib/sitemap";
 
-import { SITE_URL } from "@/lib/constants";
+/** Regenerated daily, or sooner when its tagged reads are revalidated after a refresh. */
+export const revalidate = 86400;
 
-const baseUrl = SITE_URL;
-
-export default function sitemap(): MetadataRoute.Sitemap {
-  return [
-    { url: baseUrl, lastModified: new Date(), changeFrequency: "daily", priority: 1 },
-    { url: `${baseUrl}/issues`, lastModified: new Date(), changeFrequency: "daily", priority: 0.9 },
-    { url: `${baseUrl}/projects`, lastModified: new Date(), changeFrequency: "daily", priority: 0.85 },
-    { url: `${baseUrl}/leaderboard`, lastModified: new Date(), changeFrequency: "daily", priority: 0.6 },
-    ...PROJECTS.map((proj) => ({
-      url: `${baseUrl}/project/${proj.id}`,
-      lastModified: new Date(),
-      changeFrequency: "daily" as const,
-      priority: 0.8,
-    })),
-  ];
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const [lastModified, leaderboard] = await Promise.all([
+    getProjectLastModified().catch(() => null),
+    // Same cache entry as the default /leaderboard view.
+    getLeaderboardPage("merged", null, LEADERBOARD_DEFAULT_LIMIT).catch(() => null),
+  ]);
+  return buildSitemap(lastModified, leaderboard?.generatedAt ?? null);
 }
