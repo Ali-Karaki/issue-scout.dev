@@ -144,11 +144,12 @@ describe("POST /api/cron/refresh-batch", () => {
     expect(body.failed).toEqual([{ id: "p2", error: "Rate limited" }]);
     expect(mockRevalidateTag).toHaveBeenCalledWith("issues:project:p1", "max");
     expect(mockRevalidateTag).not.toHaveBeenCalledWith("issues:project:p2", "max");
-    expect(mockRevalidateTag).not.toHaveBeenCalledWith("issues:aggregate", "max");
+    // Every successful batch updates the pool and summary, so the aggregate changes too.
+    expect(mockRevalidateTag).toHaveBeenCalledWith("issues:aggregate", "max");
     expect(mockRevalidateTag).not.toHaveBeenCalledWith("issues", "max");
   });
 
-  it("revalidates the aggregate tag only when a cycle completes", async () => {
+  it("revalidates the aggregate tag when a cycle completes", async () => {
     process.env.CRON_SECRET = "secret123";
     process.env.GITHUB_TOKEN = "gh_token";
 

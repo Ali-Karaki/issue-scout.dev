@@ -1,4 +1,4 @@
-import { revalidateTag } from "next/cache";
+﻿import { revalidateTag } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
 import { refreshAllProjects } from "@/lib/api/fetch-issues";
 import { verifyCronSecret } from "@/lib/cron-auth";
@@ -17,7 +17,7 @@ export async function POST(request: NextRequest) {
   }
   try {
     const result = await refreshAllProjects(token);
-    // Any successful project means Redis changed (issues:all/summary are rebuilt
+    // Any successful project means Redis changed (issues:pool/summary are rebuilt
     // from whatever succeeded), so cached reads must be revalidated.
     if (result.ok || result.projects.some((p) => p.ok)) {
       revalidateTag(ISSUES_TAG, "max");

@@ -20,6 +20,9 @@ const mockGetCachedIssues = vi.fn();
 const mockGetProjectSummary = vi.fn();
 vi.mock("../fetch-issues", () => ({
   getCachedIssues: (p: string | null) => mockGetCachedIssues(p),
+  // All-issues route: one project id, or null for the pool (2+ projects is the same call shape).
+  getCachedIssuesForProjects: (ids: string[]) =>
+    mockGetCachedIssues(ids.length === 1 ? ids[0] : null),
   getProjectSummary: () => mockGetProjectSummary(),
 }));
 
