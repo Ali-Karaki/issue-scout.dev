@@ -122,3 +122,17 @@ describe("getRequestCacheKey", () => {
     expect(key).toMatch(/tanstack|vercel/);
   });
 });
+
+describe("hideDuplicates param", () => {
+  it("serializes only when enabled and round-trips", () => {
+    expect(filtersToParams(INITIAL_FILTERS).has("hideDuplicates")).toBe(false);
+    const params = filtersToParams({ ...INITIAL_FILTERS, hideDuplicates: true });
+    expect(params.get("hideDuplicates")).toBe("1");
+    expect(paramsToFilters(params).hideDuplicates).toBe(true);
+  });
+
+  it("ignores values other than 1", () => {
+    expect(paramsToFilters(new URLSearchParams("hideDuplicates=true")).hideDuplicates).toBe(false);
+    expect(paramsToFilters(new URLSearchParams("")).hideDuplicates).toBe(false);
+  });
+});

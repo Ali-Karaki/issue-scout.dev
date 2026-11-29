@@ -1,5 +1,6 @@
 import type { NormalizedIssue } from "./types";
 import type { IssueStatus } from "./types";
+import { isPossibleDuplicate } from "./analysis/dedupe";
 
 export type SortOption =
   | "best_match"
@@ -22,6 +23,8 @@ export interface FilterState {
   status: IssueStatus | "";
   beginnerOnly: boolean;
   excludeStale: boolean;
+  /** Optional so older FilterState literals stay valid. */
+  hideDuplicates?: boolean;
   tech: string[];
   sort: SortOption;
   sortColumn: SortColumn | null;
@@ -35,6 +38,7 @@ export const INITIAL_FILTERS: FilterState = {
   status: "",
   beginnerOnly: false,
   excludeStale: false,
+  hideDuplicates: false,
   tech: [],
   sort: "best_match",
   sortColumn: null,
@@ -79,6 +83,9 @@ export function applyFiltersAndSort(
   }
   if (filters.excludeStale) {
     result = result.filter((i) => !i.isStale);
+  }
+  if (filters.hideDuplicates) {
+    result = result.filter((i) => !isPossibleDuplicate(i));
   }
 
   const readinessOrder = { high: 3, medium: 2, low: 1 };

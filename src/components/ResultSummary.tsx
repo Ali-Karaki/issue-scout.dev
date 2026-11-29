@@ -41,6 +41,12 @@ export function ResultSummary({
       remove: () => onRemoveFilter({ excludeStale: false }),
     });
   }
+  if (filters.hideDuplicates) {
+    chips.push({
+      label: "Hide duplicates",
+      remove: () => onRemoveFilter({ hideDuplicates: false }),
+    });
+  }
   for (const r of filters.repo) {
     chips.push({
       label: `Repo: ${r}`,

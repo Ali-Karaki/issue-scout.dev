@@ -230,3 +230,33 @@ describe("applyFiltersAndSort", () => {
   });
 
 });
+
+describe("hideDuplicates filter", () => {
+  const issues = [
+    makeIssue({ id: "a" }),
+    makeIssue({
+      id: "b",
+      duplicateOf: { repo: "owner/repo", number: 1, reason: "title" },
+    }),
+    makeIssue({ id: "c", labels: ["status: duplicate"] }),
+  ];
+
+  it("keeps possible duplicates by default", () => {
+    expect(applyFiltersAndSort(issues, INITIAL_FILTERS)).toHaveLength(3);
+    expect(INITIAL_FILTERS.hideDuplicates).toBe(false);
+  });
+
+  it("hides possible duplicates when enabled", () => {
+    const result = applyFiltersAndSort(issues, {
+      ...INITIAL_FILTERS,
+      hideDuplicates: true,
+    });
+    expect(result.map((i) => i.id)).toEqual(["a"]);
+  });
+
+  it("treats a missing hideDuplicates field as off", () => {
+    const rest = { ...INITIAL_FILTERS };
+    delete rest.hideDuplicates;
+    expect(applyFiltersAndSort(issues, rest)).toHaveLength(3);
+  });
+});

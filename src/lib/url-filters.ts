@@ -19,6 +19,7 @@ export function filtersToParams(filters: FilterState): URLSearchParams {
   filters.tech.forEach((t) => params.append("tech", t));
   if (filters.beginnerOnly) params.set("beginnerOnly", "1");
   if (filters.excludeStale) params.set("excludeStale", "1");
+  if (filters.hideDuplicates) params.set("hideDuplicates", "1");
   if (filters.sort && filters.sort !== "best_match")
     params.set("sort", filters.sort);
   if (filters.sortColumn) params.set("sortColumn", filters.sortColumn);
@@ -51,6 +52,7 @@ export function paramsToFilters(params: URLSearchParams): FilterState {
     filters.status = status;
   filters.beginnerOnly = params.get("beginnerOnly") === "1";
   filters.excludeStale = params.get("excludeStale") === "1";
+  filters.hideDuplicates = params.get("hideDuplicates") === "1";
   if (sort && sortOptions.includes(sort as SortOption))
     filters.sort = sort as SortOption;
   const sortColumn = params.get("sortColumn");
