@@ -73,6 +73,14 @@ describe("IssuesTable", () => {
     expect(cta.querySelector("svg")).toBeInTheDocument();
   });
 
+  it("renders Open in Codespaces link in the cta cell", () => {
+    const { container } = renderWithProviders(
+      <IssuesTable issues={[mockIssue]} sortColumn={null} sortDesc={false} onSortChange={noop} />
+    );
+    const link = within(container).getByRole("link", { name: /in Codespaces/i });
+    expect(link).toHaveAttribute("href", `https://codespaces.new/${mockIssue.repo}`);
+  });
+
   it("renders status pill", () => {
     const { container } = renderWithProviders(
       <IssuesTable issues={[mockIssue]} sortColumn={null} sortDesc={false} onSortChange={noop} />

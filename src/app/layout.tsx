@@ -36,6 +36,11 @@ export const metadata: Metadata = {
   },
   alternates: {
     canonical: siteUrl,
+    types: {
+      "application/atom+xml": [
+        { url: "/api/digest", title: "IssueScout weekly digest" },
+      ],
+    },
   },
 };
 

@@ -10,6 +10,8 @@ import { IssuesTable } from "@/components/issues-table/IssuesTable";
 import { Pagination } from "@/components/Pagination";
 import { AnimatePresence, motion } from "motion/react";
 import { LoadingSpinner } from "@/components/LoadingSpinner";
+import { GetStartedPanel } from "@/components/GetStartedPanel";
+import { DigestFeedLink } from "@/components/DigestFeedLink";
 import { PROJECTS } from "@/lib/projects.config";
 import { INITIAL_FILTERS, type FilterState } from "@/lib/filters";
 import { filtersToParams, paramsToFilters } from "@/lib/url-filters";
@@ -170,6 +172,8 @@ export default function ProjectPage() {
           </h1>
           <p className="text-zinc-500 text-sm mt-1 line-clamp-2 sm:line-clamp-none">{projectConfig.description}</p>
         </div>
+        <div className="flex items-center gap-4">
+        <DigestFeedLink projects={[id]} tech={filters.tech} beginner={filters.beginnerOnly} />
         <button
           type="button"
           onClick={fetchData}
@@ -179,7 +183,10 @@ export default function ProjectPage() {
         >
           {isRevalidating ? "Refreshing…" : "Refresh"}
         </button>
+        </div>
       </div>
+
+      <GetStartedPanel project={projectConfig} />
 
       <IssueFilters
         filters={filters}
