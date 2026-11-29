@@ -3,6 +3,7 @@
 import { motion } from "motion/react";
 import { AnimatedNumber } from "@/components/AnimatedNumber";
 import { fadeIn, defaultTransition } from "@/lib/animations";
+import { useHydrated } from "@/hooks/use-hydrated";
 
 interface SummaryBarProps {
   total: number;
@@ -35,12 +36,14 @@ export function SummaryBar({
   const displayBeginnerFriendly = isFiltered ? filteredSummary.beginnerFriendly : beginnerFriendly;
   const displayStale = isFiltered ? filteredSummary.stale : stale;
   const displayReposCovered = isFiltered ? filteredSummary.reposCovered : reposCovered;
+  // Server-rendered summary starts visible; one mounted on the client fades in.
+  const hydrated = useHydrated();
 
   return (
     <motion.div
       className="flex flex-col gap-3 mt-6"
       variants={fadeIn}
-      initial="hidden"
+      initial={hydrated ? "hidden" : false}
       animate="visible"
       transition={defaultTransition}
     >

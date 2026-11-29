@@ -91,9 +91,14 @@ export async function checkRateLimit(key: string): Promise<boolean> {
  * sets this header; otherwise clients could spoof it.
  */
 export function getClientIp(request: Request): string {
+  return clientIpFromHeaders(request.headers);
+}
+
+/** Same as getClientIp, from a Headers object (e.g. next/headers in a server component). */
+export function clientIpFromHeaders(headers: Pick<Headers, "get">): string {
   return (
-    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
-    request.headers.get("x-real-ip") ??
+    headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
+    headers.get("x-real-ip") ??
     "unknown"
   );
 }

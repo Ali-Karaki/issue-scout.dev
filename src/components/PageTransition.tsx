@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, useEffect } from "react";
 import { motion } from "motion/react";
 import { useReducedMotion } from "motion/react";
+import { useHydrated } from "@/hooks/use-hydrated";
 import { fadeInUp, fadeInUpReduced, defaultTransition } from "@/lib/animations";
 
 interface PageTransitionProps {
@@ -10,26 +10,22 @@ interface PageTransitionProps {
   className?: string;
 }
 
+/**
+ * Fades pages in on client-side navigation. On the first (server-rendered)
+ * load it starts in the visible state, so SSR content is painted immediately
+ * and is not remounted or hidden after hydration.
+ */
 export function PageTransition({ children, className }: PageTransitionProps) {
-  const [mounted, setMounted] = useState(false);
+  const hydrated = useHydrated();
   const reduceMotion = useReducedMotion();
-  const variants = reduceMotion ? fadeInUpReduced : fadeInUp;
-
-  useEffect(() => {
-    const id = requestAnimationFrame(() => setMounted(true));
-    return () => cancelAnimationFrame(id);
-  }, []);
-
-  // Render plain div on server/first paint to avoid motion style hydration mismatch
-  if (!mounted) {
-    return <div className={className}>{children}</div>;
-  }
+  // Server and hydration render must agree, so ignore the media query until hydrated.
+  const variants = hydrated && reduceMotion ? fadeInUpReduced : fadeInUp;
 
   return (
     <motion.div
       className={className}
       variants={variants}
-      initial="hidden"
+      initial={hydrated ? "hidden" : false}
       animate="visible"
       transition={defaultTransition}
     >

@@ -85,7 +85,8 @@ export function ResultSummary({
         <>
           <span className="text-zinc-600">·</span>
           <div className="flex flex-wrap gap-1.5">
-            <AnimatePresence mode="popLayout">
+            {/* initial={false}: chips from the URL are server-rendered visible; added ones animate. */}
+            <AnimatePresence mode="popLayout" initial={false}>
               {chips.map(({ label, remove }) => (
                 <motion.button
                   key={label}

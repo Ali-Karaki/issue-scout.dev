@@ -4,11 +4,9 @@ import useSWR from "swr";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { fetchApiJson, formatHours, formatPercent, formatWindow } from "@/lib/metrics/format";
 import type { RepoMetricsSummary } from "@/lib/metrics/types";
+import type { RepoHealthResponse } from "@/lib/metrics/leaderboard-page";
 
-interface RepoHealthResponse {
-  project: string;
-  repos: { repo: string; metrics: RepoMetricsSummary | null }[];
-}
+export type { RepoHealthResponse };
 
 const SAMPLE_NOTE =
   "Based on up to 100 recently updated closed PRs and closed issues per repo (bot accounts excluded), refreshed about once a day. A sample, not full history.";
@@ -103,11 +101,23 @@ function RepoRow({ repo, metrics }: { repo: string; metrics: RepoMetricsSummary 
   );
 }
 
-export function RepoHealth({ projectId }: { projectId: string }) {
+export function RepoHealth({
+  projectId,
+  initialData,
+}: {
+  projectId: string;
+  /** Server-rendered metrics; used as-is without a refetch on mount. */
+  initialData?: RepoHealthResponse | null;
+}) {
+  const fallback = initialData && initialData.project === projectId ? initialData : undefined;
   const { data, error, isLoading } = useSWR<RepoHealthResponse>(
     projectId ? `/api/metrics/${encodeURIComponent(projectId)}` : null,
     fetchApiJson,
-    { revalidateOnFocus: false }
+    {
+      revalidateOnFocus: false,
+      fallbackData: fallback,
+      revalidateOnMount: fallback ? false : undefined,
+    }
   );
 
   if (isLoading) return null;

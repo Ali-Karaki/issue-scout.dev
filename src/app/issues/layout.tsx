@@ -1,25 +1,15 @@
 import type { Metadata } from "next";
-import { SITE_URL } from "@/lib/constants";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: "Issues",
+// Filtered and paginated URLs (/issues?status=...&page=3) canonicalize to
+// /issues: they are client-state views of one page whose contents change daily.
+export const metadata: Metadata = pageMetadata({
+  title: "Open source issues without an open PR",
   description:
-    "Browse open-source issues that likely aren't already being worked on. Filter by project, status, and labels.",
-  openGraph: {
-    title: "Issues | IssueScout",
-    description:
-      "Browse open-source issues that likely aren't already being worked on.",
-    url: `${SITE_URL}/issues`,
-  },
-  alternates: {
-    canonical: `${SITE_URL}/issues`,
-    types: {
-      "application/atom+xml": [
-        { url: "/api/digest", title: "IssueScout weekly digest" },
-      ],
-    },
-  },
-};
+    "Browse open-source issues that likely aren't already being worked on. Filter by project, status, language, and beginner-friendly labels.",
+  path: "/issues",
+  feeds: [{ url: "/api/digest", title: "IssueScout weekly digest" }],
+});
 
 export default function IssuesLayout({
   children,

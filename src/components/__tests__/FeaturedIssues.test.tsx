@@ -44,6 +44,18 @@ describe("FeaturedIssues", () => {
     vi.unstubAllGlobals();
   });
 
+  it("renders server-provided issues without fetching", () => {
+    renderWithProviders(<FeaturedIssues initialIssues={[mockIssue]} />);
+    expect(screen.getByText("Test issue")).toBeInTheDocument();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("shows the empty message for an empty server list without fetching", () => {
+    renderWithProviders(<FeaturedIssues initialIssues={[]} />);
+    expect(screen.getByText(/Issues will appear here/)).toBeInTheDocument();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it("renders loading skeleton when loading", () => {
     (fetch as ReturnType<typeof vi.fn>).mockImplementation(
       () => new Promise(() => {})

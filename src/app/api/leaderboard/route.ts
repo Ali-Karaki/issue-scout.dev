@@ -2,12 +2,14 @@ import { NextRequest, NextResponse } from "next/server";
 import { PROJECTS } from "@/lib/projects.config";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { hasKv } from "@/lib/kv";
-import { getLeaderboard, getProjectLeaderboard } from "@/lib/metrics/store";
-import { isLeaderboardSort, MIN_PRS_FOR_SPEED, sortEntries } from "@/lib/metrics/leaderboard";
+import { isLeaderboardSort } from "@/lib/metrics/leaderboard";
+import {
+  getLeaderboardPage,
+  LEADERBOARD_DEFAULT_LIMIT as DEFAULT_LIMIT,
+  LEADERBOARD_MAX_LIMIT as MAX_LIMIT,
+} from "@/lib/metrics/leaderboard-page";
 import { CDN_CACHE_SECONDS } from "@/lib/constants";
 
-const DEFAULT_LIMIT = 50;
-const MAX_LIMIT = 100;
 const EMPTY_CACHE_SECONDS = 300;
 /** The leaderboard changes when a cron cycle completes (~every few hours), so cache for 1h. */
 const LEADERBOARD_CACHE_SECONDS = Math.min(3600, CDN_CACHE_SECONDS);
@@ -45,25 +47,11 @@ export async function GET(request: NextRequest) {
     : DEFAULT_LIMIT;
 
   try {
-    const data = project ? await getProjectLeaderboard(project) : await getLeaderboard();
-    const entries = data
-      ? sortEntries(data.entries, rawSort)
-          .slice(0, limit)
-          .map((e, i) => ({ rank: i + 1, ...e }))
-      : [];
-    const maxAge = data ? LEADERBOARD_CACHE_SECONDS : EMPTY_CACHE_SECONDS;
+    // Same data-cache entry the server-rendered /leaderboard page uses.
+    const body = await getLeaderboardPage(rawSort, project, limit);
+    const maxAge = body.generatedAt ? LEADERBOARD_CACHE_SECONDS : EMPTY_CACHE_SECONDS;
     return NextResponse.json(
-      {
-        entries,
-        sort: rawSort,
-        project,
-        limit,
-        generatedAt: data?.generatedAt ?? null,
-        reposCovered: data?.reposCovered ?? 0,
-        totalContributors: data?.totalContributors ?? 0,
-        window: data?.window ?? null,
-        minPrsForSpeed: MIN_PRS_FOR_SPEED,
-      },
+      body,
       {
         headers: {
           "Cache-Control": `public, s-maxage=${maxAge}, stale-while-revalidate=${maxAge}`,

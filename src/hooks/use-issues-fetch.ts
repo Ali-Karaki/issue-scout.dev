@@ -1,12 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import useSWR from "swr";
 import type { IssuesResponse } from "@/lib/api/fetch-issues";
 import type { FilterState } from "@/lib/filters";
 import { filtersToParams } from "@/lib/url-filters";
 
-const DEFAULT_LIMIT = 50;
+export const DEFAULT_LIMIT = 50;
 
 const FETCH_TIMEOUT_MS = 30_000;
 
@@ -34,7 +34,7 @@ async function fetcher(url: string): Promise<IssuesResponse> {
   return res.json();
 }
 
-function buildUrl(base: string, page: number, filters: FilterState): string {
+export function buildUrl(base: string, page: number, filters: FilterState): string {
   const params = new URLSearchParams();
   params.set("page", String(page));
   params.set("limit", String(DEFAULT_LIMIT));
@@ -46,12 +46,22 @@ function buildUrl(base: string, page: number, filters: FilterState): string {
   return base + sep + params.toString();
 }
 
+/**
+ * @param initialData Server-rendered data for the filters/page this hook is
+ *   first rendered with. It is used as SWR fallbackData for that key only and
+ *   is not refetched on mount (the server already read it through the same
+ *   cache the API uses). Other keys fetch as usual.
+ */
 export function useIssuesFetch(
   apiUrl: string,
   filters: FilterState,
-  page: number
+  page: number,
+  initialData?: IssuesResponse | null
 ) {
   const key = apiUrl ? buildUrl(apiUrl, page, filters) : null;
+  const [initialKey] = useState(key);
+  const fallback =
+    initialData && key !== null && key === initialKey ? initialData : undefined;
 
   const {
     data,
@@ -61,6 +71,8 @@ export function useIssuesFetch(
     mutate,
   } = useSWR(key, fetcher, {
     keepPreviousData: true,
+    fallbackData: fallback,
+    revalidateOnMount: fallback ? false : undefined,
     revalidateOnFocus: false,
     dedupingInterval: 5000,
     errorRetryCount: 2,

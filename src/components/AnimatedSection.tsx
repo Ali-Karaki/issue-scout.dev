@@ -1,6 +1,5 @@
 "use client";
 
-import { useState, useEffect } from "react";
 import { motion } from "motion/react";
 import { useReducedMotion } from "motion/react";
 import {
@@ -11,6 +10,7 @@ import {
   staggerItemFade,
   defaultTransition,
 } from "@/lib/animations";
+import { useHydrated } from "@/hooks/use-hydrated";
 
 interface AnimatedSectionProps {
   children: React.ReactNode;
@@ -27,26 +27,20 @@ export function AnimatedSection({
   stagger = false,
   delay = 0,
 }: AnimatedSectionProps) {
-  const [mounted, setMounted] = useState(false);
+  const hydrated = useHydrated();
   const reduceMotion = useReducedMotion();
-  const variants = reduceMotion ? fadeInUpReduced : fadeInUp;
-
-  useEffect(() => {
-    const id = requestAnimationFrame(() => setMounted(true));
-    return () => cancelAnimationFrame(id);
-  }, []);
-
-  // Render plain div on server/first paint to avoid motion style hydration mismatch
-  if (!mounted) {
-    return <div className={className}>{children}</div>;
-  }
+  // Server and hydration render must agree, so ignore the media query until hydrated.
+  const variants = hydrated && reduceMotion ? fadeInUpReduced : fadeInUp;
+  // Server-rendered content starts visible (no hidden flash, no remount after
+  // hydration); sections mounted on client navigation still animate in.
+  const initial = hydrated ? "hidden" : false;
 
   if (stagger) {
     return (
       <motion.div
         className={className}
         variants={staggerContainer}
-        initial="hidden"
+        initial={initial}
         animate="visible"
         transition={{
           ...defaultTransition,
@@ -62,7 +56,7 @@ export function AnimatedSection({
     <motion.div
       className={className}
       variants={variants}
-      initial="hidden"
+      initial={initial}
       animate="visible"
       transition={{
         ...defaultTransition,

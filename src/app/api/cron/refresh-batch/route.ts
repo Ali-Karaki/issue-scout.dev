@@ -2,6 +2,7 @@ import { revalidateTag } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
 import { refreshProjectsBatch } from "@/lib/api/fetch-issues";
 import { verifyCronSecret } from "@/lib/cron-auth";
+import { AGGREGATE_TAG, projectTag } from "@/lib/cache-tags";
 
 export async function POST(request: NextRequest) {
   if (!verifyCronSecret(request)) {
@@ -16,8 +17,13 @@ export async function POST(request: NextRequest) {
   }
   try {
     const result = await refreshProjectsBatch(token);
-    if (!result.skipped && (result.ok || result.projects.some((p) => p.ok))) {
-      revalidateTag("issues", "max");
+    if (!result.skipped) {
+      // Only what changed: the refreshed projects' data, plus the aggregate
+      // (issues:all, issues:summary, global leaderboard) when a cycle completes.
+      for (const p of result.projects) {
+        if (p.ok) revalidateTag(projectTag(p.id), "max");
+      }
+      if (result.cycleComplete) revalidateTag(AGGREGATE_TAG, "max");
     }
     return NextResponse.json(
       {

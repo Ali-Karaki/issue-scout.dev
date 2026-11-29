@@ -3,6 +3,7 @@
 import { motion } from "motion/react";
 import { useReducedMotion } from "motion/react";
 import { formatDate } from "@/lib/utils";
+import { useHydrated } from "@/hooks/use-hydrated";
 import { getClaimStatusLabel, getClaimStatusTooltip, getReadinessLabel, getReadinessTooltip } from "@/lib/terminology";
 import type { NormalizedIssue } from "@/lib/types";
 import { Tooltip } from "@/components/ui/Tooltip";
@@ -31,6 +32,7 @@ const READINESS_STYLES: Record<NormalizedIssue["readiness"], string> = {
 export function IssueCard({ issue, compact = false }: IssueCardProps) {
   const title = issue.title ?? "";
   const reduceMotion = useReducedMotion();
+  const hydrated = useHydrated();
 
   return (
     <motion.div
@@ -74,7 +76,10 @@ export function IssueCard({ issue, compact = false }: IssueCardProps) {
         <span className="font-mono">{issue.repo}</span>
         <span className="text-amber-500">#{issue.number}</span>
         <span>·</span>
-        <span>{formatDate(issue.updatedAt)}</span>
+        {/* Absolute date in server HTML and the hydration render; relative ("3d ago") after. */}
+        <time dateTime={issue.updatedAt}>
+          {formatDate(issue.updatedAt, hydrated ? undefined : null)}
+        </time>
         {!compact && (
           <>
             <span>·</span>

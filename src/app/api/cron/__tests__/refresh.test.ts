@@ -146,4 +146,27 @@ describe("POST /api/cron/refresh", () => {
 
     expect(mockRevalidateTag).not.toHaveBeenCalled();
   });
+
+  it("calls revalidateTag when the refresh partly succeeds", async () => {
+    process.env.CRON_SECRET = "secret123";
+    process.env.GITHUB_TOKEN = "gh_token";
+
+    mockRefreshAllProjects.mockResolvedValue({
+      ok: false,
+      projects: [
+        { id: "tanstack", ok: true },
+        { id: "vercel", ok: false, error: "GitHub API error" },
+      ],
+    });
+
+    const req = new NextRequest("http://localhost:3000/api/cron/refresh", {
+      method: "POST",
+      headers: { Authorization: "Bearer secret123" },
+    });
+
+    const res = await POST(req);
+
+    expect(res.status).toBe(207);
+    expect(mockRevalidateTag).toHaveBeenCalledWith("issues", "max");
+  });
 });

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
-import { SWRCacheProvider } from "../SWRCacheProvider";
+import { LEGACY_CACHE_KEY, SWRCacheProvider } from "../SWRCacheProvider";
 
 describe("SWRCacheProvider", () => {
   it("renders children without crashing", () => {
@@ -10,6 +10,16 @@ describe("SWRCacheProvider", () => {
       </SWRCacheProvider>
     );
     expect(screen.getByText("Test content")).toBeInTheDocument();
+  });
+
+  it("removes the old persisted SWR cache instead of restoring it", () => {
+    localStorage.setItem(LEGACY_CACHE_KEY, JSON.stringify([["/api/issues?page=1", { data: 1 }]]));
+    render(
+      <SWRCacheProvider>
+        <div>x</div>
+      </SWRCacheProvider>
+    );
+    expect(localStorage.getItem(LEGACY_CACHE_KEY)).toBeNull();
   });
 
   it("wraps children with SWRConfig", () => {

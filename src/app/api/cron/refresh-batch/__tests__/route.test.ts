@@ -85,7 +85,7 @@ describe("POST /api/cron/refresh-batch", () => {
     expect(body.cycleComplete).toBe(false);
     expect(body.retryQueueSize).toBe(0);
     expect(mockRefreshProjectsBatch).toHaveBeenCalledWith("gh_token");
-    expect(mockRevalidateTag).toHaveBeenCalledWith("issues", "max");
+    expect(mockRevalidateTag).toHaveBeenCalledWith("issues:project:facebook-react", "max");
   });
 
   it("returns 200 with skipped when lock held and does not revalidate", async () => {
@@ -142,6 +142,54 @@ describe("POST /api/cron/refresh-batch", () => {
     expect(res.status).toBe(207);
     expect(body.refreshed).toEqual(["p1"]);
     expect(body.failed).toEqual([{ id: "p2", error: "Rate limited" }]);
-    expect(mockRevalidateTag).toHaveBeenCalledWith("issues", "max");
+    expect(mockRevalidateTag).toHaveBeenCalledWith("issues:project:p1", "max");
+    expect(mockRevalidateTag).not.toHaveBeenCalledWith("issues:project:p2", "max");
+    expect(mockRevalidateTag).not.toHaveBeenCalledWith("issues:aggregate", "max");
+    expect(mockRevalidateTag).not.toHaveBeenCalledWith("issues", "max");
+  });
+
+  it("revalidates the aggregate tag only when a cycle completes", async () => {
+    process.env.CRON_SECRET = "secret123";
+    process.env.GITHUB_TOKEN = "gh_token";
+
+    mockRefreshProjectsBatch.mockResolvedValue({
+      ok: true,
+      projects: [{ id: "p1", ok: true }],
+      nextIndex: 0,
+      cycleComplete: true,
+      retryQueueSize: 0,
+    });
+
+    const req = new NextRequest("http://localhost:3000/api/cron/refresh-batch", {
+      method: "POST",
+      headers: { Authorization: "Bearer secret123" },
+    });
+
+    await POST(req);
+
+    expect(mockRevalidateTag).toHaveBeenCalledWith("issues:project:p1", "max");
+    expect(mockRevalidateTag).toHaveBeenCalledWith("issues:aggregate", "max");
+  });
+
+  it("does not revalidate anything when every project fails", async () => {
+    process.env.CRON_SECRET = "secret123";
+    process.env.GITHUB_TOKEN = "gh_token";
+
+    mockRefreshProjectsBatch.mockResolvedValue({
+      ok: false,
+      projects: [{ id: "p1", ok: false, error: "boom" }],
+      nextIndex: 0,
+      cycleComplete: false,
+      retryQueueSize: 1,
+    });
+
+    const req = new NextRequest("http://localhost:3000/api/cron/refresh-batch", {
+      method: "POST",
+      headers: { Authorization: "Bearer secret123" },
+    });
+
+    await POST(req);
+
+    expect(mockRevalidateTag).not.toHaveBeenCalled();
   });
 });
