@@ -53,6 +53,8 @@ export function IssuesTable({
           <col style={{ width: "10%" }} />
           <col style={{ width: "8%" }} />
           <col style={{ width: "12%" }} />
+          {/* Actions: watch, Codespaces, GitHub side by side (3 x 28px + gaps + padding). */}
+          <col style={{ width: "116px" }} />
         </colgroup>
         <thead>
           {table.getHeaderGroups().map((headerGroup) => (
