@@ -12,6 +12,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { LoadingSpinner } from "@/components/LoadingSpinner";
 import { GetStartedPanel } from "@/components/GetStartedPanel";
 import { DigestFeedLink } from "@/components/DigestFeedLink";
+import { RepoHealth } from "@/components/RepoHealth";
 import { PROJECTS } from "@/lib/projects.config";
 import { INITIAL_FILTERS, type FilterState } from "@/lib/filters";
 import { filtersToParams, paramsToFilters } from "@/lib/url-filters";
@@ -268,6 +269,7 @@ export default function ProjectPage() {
           </>
         )}
       </div>
+      <RepoHealth projectId={id} />
     </div>
   );
 }

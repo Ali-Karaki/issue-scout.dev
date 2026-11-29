@@ -78,6 +78,23 @@ export async function kvDel(key: string): Promise<boolean> {
 }
 
 /**
+ * Get several keys in one MGET command (one Upstash request).
+ * Returns values in key order (null for missing keys), or null if Redis is
+ * not configured or the command failed.
+ */
+export async function kvMGet<T>(keys: string[]): Promise<(T | null)[] | null> {
+  const redis = getRedis();
+  if (!redis) return null;
+  if (keys.length === 0) return [];
+  try {
+    const values = await redis.mget<(T | null)[]>(...keys);
+    return Array.isArray(values) ? values : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Get a list from Redis. Returns empty array if missing.
  */
 export async function kvListGet(key: string): Promise<string[]> {

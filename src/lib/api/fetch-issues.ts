@@ -5,6 +5,7 @@ import { normalizeIssue } from "../analysis/normalize";
 import { annotateRelations } from "../analysis/relations";
 import type { NormalizedIssue } from "../types";
 import { hasKv, kvGet, kvSet, kvSetNx, kvDel, kvListGet, kvListSet } from "../kv";
+import { refreshMetricsForProjects, rebuildLeaderboard } from "../metrics/store";
 
 export interface IssuesResponse {
   issues: NormalizedIssue[];
@@ -308,6 +309,26 @@ function logRefreshFailure(
 }
 
 /**
+ * Repo metrics (at most once per repo per day) and, at cycle end, the
+ * leaderboard. Best-effort: failures are logged and never fail the issues refresh.
+ */
+async function refreshMetricsSafely(
+  projects: (typeof PROJECTS)[number][],
+  token: string,
+  cycleComplete: boolean,
+  debug?: (msg: string, data?: unknown) => void
+): Promise<void> {
+  try {
+    await refreshMetricsForProjects(projects, token, { onDebug: debug });
+    if (cycleComplete) await rebuildLeaderboard();
+  } catch (err) {
+    console.warn(
+      `[cron:refresh-batch] metrics refresh failed: ${err instanceof Error ? err.message : "Unknown error"}`
+    );
+  }
+}
+
+/**
  * Refresh a batch of projects in parallel. Uses round-robin index in Redis.
  * Failed projects are added to a retry queue and retried in the next run.
  * Index advances only for successful round-robin projects (not retries).
@@ -467,6 +488,13 @@ export async function refreshProjectsBatch(
     debug?.("Cycle complete, rebuilding issues:all and issues:summary");
     await rebuildAllAndSummary();
   }
+
+  await refreshMetricsSafely(
+    batch.filter((_, i) => settled[i]?.status === "fulfilled").map((b) => b.proj),
+    token,
+    cycleComplete,
+    debug
+  );
 
   return {
     ok: results.every((r) => r.ok),

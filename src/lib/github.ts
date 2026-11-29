@@ -29,7 +29,7 @@ export interface RawIssueWithPrCount {
   languages: string[];
 }
 
-async function fetchWithRetry(
+export async function fetchWithRetry(
   url: string,
   token: string,
   maxRetries = 2
