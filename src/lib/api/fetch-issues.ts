@@ -5,6 +5,18 @@ import { normalizeIssue } from "../analysis/normalize";
 import { annotateRelations } from "../analysis/relations";
 import type { NormalizedIssue } from "../types";
 import { hasKv, kvGet, kvSet, kvSetNx, kvDel, kvListGet, kvListSet } from "../kv";
+import {
+  poolEntryFor,
+  readCombined,
+  readProject,
+  readProjects,
+  readProjectSummary,
+  summarize,
+  updatePool,
+  writeProject,
+  type PoolEntry,
+  type ProjectSummary,
+} from "../issues-store";
 import { refreshMetricsForProjects, rebuildLeaderboard } from "../metrics/store";
 
 export interface IssuesResponse {
@@ -89,20 +101,7 @@ async function fetchSingleProjectUncached(
     token
   );
   const issues = annotateRelations(raw, raw.map(normalizeIssue));
-  const reposCovered = new Set(issues.map((i) => i.repo)).size;
-
-  return {
-    issues,
-    summary: {
-      total: issues.length,
-      likelyUnclaimed: issues.filter((i) => i.status === "likely_unclaimed")
-        .length,
-      beginnerFriendly: issues.filter((i) => i.isBeginnerFriendly).length,
-      stale: issues.filter((i) => i.isStale).length,
-      reposCovered,
-      failedRepos,
-    },
-  };
+  return { issues, summary: summarize(issues, failedRepos) };
 }
 
 export interface RefreshOptions {
@@ -130,11 +129,8 @@ export async function refreshAllProjects(
     };
   }
   const results: { id: string; ok: boolean; error?: string }[] = [];
-  const allData: IssuesResponse[] = [];
-  const projectSummary: Record<
-    string,
-    { total: number; unclaimed: number }
-  > = {};
+  // Keep only the small pool slice per project; full data goes straight to KV.
+  const poolEntries: Record<string, PoolEntry> = {};
 
   const total = PROJECTS.length;
   debug?.(`Starting refresh of ${total} projects (concurrency=${REFRESH_CONCURRENCY})`);
@@ -147,13 +143,9 @@ export async function refreshAllProjects(
     try {
       const data = await fetchSingleProjectUncached(proj.id, token);
       const fetchMs = Date.now() - projectStart;
-      projectSummary[proj.id] = {
-        total: data.issues.length,
-        unclaimed: data.summary.likelyUnclaimed,
-      };
-      await kvSet(`issues:${proj.id}`, data, CACHE_REVALIDATE_SECONDS);
+      if (!(await writeProject(proj.id, data))) throw new Error("KV write failed");
+      poolEntries[proj.id] = poolEntryFor(data);
       results[index] = { id: proj.id, ok: true };
-      allData[index] = data;
       debug?.(
         `${proj.id}: ${data.issues.length} issues, ${data.summary.likelyUnclaimed} unclaimed, ${fetchMs}ms` +
           (data.summary.failedRepos.length > 0
@@ -181,41 +173,14 @@ export async function refreshAllProjects(
     }
   }
 
-  const workers = Array.from(
-    { length: Math.min(REFRESH_CONCURRENCY, total) },
-    () => worker()
+  await Promise.all(
+    Array.from({ length: Math.min(REFRESH_CONCURRENCY, total) }, () => worker())
   );
-  await Promise.all(workers);
 
-  if (Object.keys(projectSummary).length > 0) {
-    await kvSet("issues:summary", projectSummary, CACHE_REVALIDATE_SECONDS);
-    debug?.("Wrote issues:summary", {
-      projectCount: Object.keys(projectSummary).length,
-      totalIssues: Object.values(projectSummary).reduce((s, p) => s + p.total, 0),
-    });
-  }
-
-  const validData = allData.filter((d): d is IssuesResponse => d != null);
-  if (validData.length > 0) {
-    const allIssues = validData.flatMap((d) => d.issues);
-    const allFailedRepos = validData.flatMap((d) => d.summary.failedRepos);
-    const combined: IssuesResponse = {
-      issues: allIssues,
-      summary: {
-        total: allIssues.length,
-        likelyUnclaimed: allIssues.filter(
-          (i) => i.status === "likely_unclaimed"
-        ).length,
-        beginnerFriendly: allIssues.filter((i) => i.isBeginnerFriendly).length,
-        stale: allIssues.filter((i) => i.isStale).length,
-        reposCovered: new Set(allIssues.map((i) => i.repo)).size,
-        failedRepos: allFailedRepos,
-      },
-    };
-    await kvSet("issues:all", combined, CACHE_REVALIDATE_SECONDS);
-    debug?.("Wrote issues:all", {
-      totalIssues: combined.issues.length,
-      summary: combined.summary,
+  if (Object.keys(poolEntries).length > 0) {
+    await updatePool(poolEntries);
+    debug?.("Updated issues:pool and issues:summary", {
+      projectCount: Object.keys(poolEntries).length,
     });
   }
 
@@ -223,79 +188,6 @@ export async function refreshAllProjects(
     ok: results.every((r) => r.ok),
     projects: results,
   };
-}
-
-function combineIssuesResponses(validData: IssuesResponse[]): IssuesResponse {
-  const allIssues = validData.flatMap((d) => d.issues);
-  const allFailedRepos = validData.flatMap((d) => d.summary.failedRepos);
-  return {
-    issues: allIssues,
-    summary: {
-      total: allIssues.length,
-      likelyUnclaimed: allIssues.filter(
-        (i) => i.status === "likely_unclaimed"
-      ).length,
-      beginnerFriendly: allIssues.filter((i) => i.isBeginnerFriendly).length,
-      stale: allIssues.filter((i) => i.isStale).length,
-      reposCovered: new Set(allIssues.map((i) => i.repo)).size,
-      failedRepos: [...new Set(allFailedRepos)],
-    },
-  };
-}
-
-function isEmptyAggregate(data: IssuesResponse): boolean {
-  return data.summary.total === 0 && data.issues.length === 0;
-}
-
-async function loadPerProjectCaches(): Promise<IssuesResponse[]> {
-  const results = await Promise.all(
-    PROJECTS.map((proj) => kvGet<IssuesResponse>(`issues:${proj.id}`))
-  );
-  return results.filter((r): r is IssuesResponse => r != null);
-}
-
-function buildProjectSummaryFromCaches(
-  results: (IssuesResponse | null)[]
-): ProjectSummary {
-  const projectSummary: ProjectSummary = {};
-  for (let i = 0; i < PROJECTS.length; i++) {
-    const data = results[i];
-    if (data) {
-      projectSummary[PROJECTS[i]!.id] = {
-        total: data.issues.length,
-        unclaimed: data.summary.likelyUnclaimed,
-      };
-    }
-  }
-  return projectSummary;
-}
-
-/**
- * Rebuild issues:all and issues:summary from all per-project caches.
- * Use when a full cycle completes.
- */
-async function rebuildAllAndSummary(): Promise<void> {
-  const results = await Promise.all(
-    PROJECTS.map((proj) => kvGet<IssuesResponse>(`issues:${proj.id}`))
-  );
-  const validData = results.filter(
-    (r): r is IssuesResponse => r !== null && r !== undefined
-  );
-  if (validData.length === 0) return;
-
-  const combined = combineIssuesResponses(validData);
-  await kvSet("issues:all", combined, CACHE_REVALIDATE_SECONDS);
-
-  const projectSummary = buildProjectSummaryFromCaches(results);
-  if (Object.keys(projectSummary).length > 0) {
-    await kvSet("issues:summary", projectSummary, CACHE_REVALIDATE_SECONDS);
-  }
-}
-
-async function mergeFromPerProjectCaches(): Promise<IssuesResponse | null> {
-  const perProject = await loadPerProjectCaches();
-  if (perProject.length === 0) return null;
-  return combineIssuesResponses(perProject);
 }
 
 function logRefreshFailure(
@@ -426,6 +318,7 @@ export async function refreshProjectsBatch(
   );
 
   const results: { id: string; ok: boolean; error?: string }[] = [];
+  const poolEntries: Record<string, PoolEntry> = {};
   let successfulRoundRobin = 0;
   const newRetryQueue: string[] = [...queue];
   const newCounts = { ...counts };
@@ -433,9 +326,11 @@ export async function refreshProjectsBatch(
   for (let i = 0; i < batch.length; i++) {
     const { proj, fromRetry } = batch[i]!;
     const outcome = settled[i];
-    if (outcome?.status === "fulfilled") {
+    const written =
+      outcome?.status === "fulfilled" && (await writeProject(proj.id, outcome.value));
+    if (outcome?.status === "fulfilled" && written) {
       const data = outcome.value;
-      await kvSet(`issues:${proj.id}`, data, CACHE_REVALIDATE_SECONDS);
+      poolEntries[proj.id] = poolEntryFor(data);
       results.push({ id: proj.id, ok: true });
       if (!fromRetry) successfulRoundRobin++;
       delete newCounts[proj.id];
@@ -450,7 +345,7 @@ export async function refreshProjectsBatch(
           ? outcome.reason instanceof Error
             ? outcome.reason.message
             : "Unknown error"
-          : "Unknown error";
+          : "KV write failed";
       results.push({ id: proj.id, ok: false, error: errMsg });
       const retryCount = (newCounts[proj.id] ?? 0) + 1;
       newCounts[proj.id] = retryCount;
@@ -484,13 +379,20 @@ export async function refreshProjectsBatch(
     kvSet(CRON_RETRY_COUNTS_KEY, newCounts, CACHE_REVALIDATE_SECONDS),
   ]);
 
-  if (cycleComplete) {
-    debug?.("Cycle complete, rebuilding issues:all and issues:summary");
-    await rebuildAllAndSummary();
+  // The pool (cross-project view) and summary are updated every batch, so they
+  // are never more than one batch behind the per-project keys.
+  if (Object.keys(poolEntries).length > 0) {
+    try {
+      await updatePool(poolEntries);
+    } catch (err) {
+      console.warn(
+        `[cron:refresh-batch] pool update failed: ${err instanceof Error ? err.message : "Unknown error"}`
+      );
+    }
   }
 
   await refreshMetricsSafely(
-    batch.filter((_, i) => settled[i]?.status === "fulfilled").map((b) => b.proj),
+    batch.filter((b) => poolEntries[b.proj.id]).map((b) => b.proj),
     token,
     cycleComplete,
     debug
@@ -525,88 +427,58 @@ export async function fetchIssuesFromGitHub(
     allData.push(data);
   }
   const allIssues = allData.flatMap((d) => d.issues);
-  const allFailedRepos = allData.flatMap((d) => d.summary.failedRepos);
   return {
     issues: allIssues,
-    summary: {
-      total: allIssues.length,
-      likelyUnclaimed: allIssues.filter(
-        (i) => i.status === "likely_unclaimed"
-      ).length,
-      beginnerFriendly: allIssues.filter((i) => i.isBeginnerFriendly).length,
-      stale: allIssues.filter((i) => i.isStale).length,
-      reposCovered: new Set(allIssues.map((i) => i.repo)).size,
-      failedRepos: allFailedRepos,
-    },
+    summary: summarize(allIssues, allData.flatMap((d) => d.summary.failedRepos)),
   };
 }
 
 /**
- * Read issues from Upstash cache only. No GitHub API calls.
- * Returns null on cache miss.
+ * Read issues from Upstash only. No GitHub API calls. Returns null on miss.
+ * projectId=null returns the cross-project pool (top issues per project) with
+ * summary totals covering every issue.
  */
 export async function getIssuesFromCache(
   projectId: string | null
 ): Promise<IssuesResponse | null> {
   if (!hasKv()) return null;
-  if (projectId) {
-    return kvGet<IssuesResponse>(`issues:${projectId}`);
-  }
-  const combined = await kvGet<IssuesResponse>("issues:all");
-  if (combined && !isEmptyAggregate(combined)) {
-    return combined;
-  }
-
-  const merged = await mergeFromPerProjectCaches();
-  if (!merged) {
-    return combined ?? null;
-  }
-
-  if (!combined || isEmptyAggregate(combined)) {
-    await kvSet("issues:all", merged, CACHE_REVALIDATE_SECONDS);
-    const results = await Promise.all(
-      PROJECTS.map((proj) => kvGet<IssuesResponse>(`issues:${proj.id}`))
-    );
-    const projectSummary = buildProjectSummaryFromCaches(results);
-    if (Object.keys(projectSummary).length > 0) {
-      await kvSet("issues:summary", projectSummary, CACHE_REVALIDATE_SECONDS);
-    }
-  }
-
-  return merged;
+  return projectId ? readProject(projectId) : readCombined();
 }
 
-export interface ProjectSummary {
-  [projectId: string]: { total: number; unclaimed: number };
-}
+/** Max projects read in full for a multi-project query; above this the pool is used. */
+export const MAX_FULL_PROJECTS = 10;
 
 /**
- * Read project summary from cache (total and unclaimed counts per project).
- * Returns null on cache miss.
+ * Issues for a set of projects. Small selections read each project in full;
+ * large ones use the cross-project pool (callers still filter by project).
  */
+export async function getCachedIssuesForProjects(
+  projectIds: string[]
+): Promise<IssuesResponse | null> {
+  if (!hasKv()) return null;
+  if (projectIds.length === 0) return readCombined();
+  if (projectIds.length === 1) return readProject(projectIds[0]!);
+  if (projectIds.length <= MAX_FULL_PROJECTS) {
+    const parts = await readProjects(projectIds);
+    if (parts.length === 0) return null;
+    const issues = parts.flatMap((p) => p.issues);
+    return {
+      issues,
+      summary: summarize(issues, parts.flatMap((p) => p.summary.failedRepos ?? [])),
+    };
+  }
+  return readCombined();
+}
+
+export type { ProjectSummary };
+
+/** Per-project counts for the home page. Returns null on miss. */
 export async function getProjectSummary(): Promise<ProjectSummary | null> {
   if (!hasKv()) return null;
-  const summary = await kvGet<ProjectSummary>("issues:summary");
-  if (summary && Object.keys(summary).length > 0) {
-    return summary;
-  }
-
-  const results = await Promise.all(
-    PROJECTS.map((proj) => kvGet<IssuesResponse>(`issues:${proj.id}`))
-  );
-  const rebuilt = buildProjectSummaryFromCaches(results);
-  if (Object.keys(rebuilt).length === 0) {
-    return summary ?? null;
-  }
-
-  await kvSet("issues:summary", rebuilt, CACHE_REVALIDATE_SECONDS);
-  return rebuilt;
+  return readProjectSummary();
 }
 
-/**
- * Read issues from cache (Redis when configured).
- * Returns null on cache miss.
- */
+/** Read issues from cache. Returns null on miss. */
 export async function getCachedIssues(
   projectId: string | null
 ): Promise<IssuesResponse | null> {

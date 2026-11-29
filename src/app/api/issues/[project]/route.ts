@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { PROJECTS } from "@/lib/projects.config";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
-import { hasKv, kvSet } from "@/lib/kv";
+import { hasKv } from "@/lib/kv";
 import {
   getCachedIssues,
   fetchIssuesFromGitHub,
 } from "@/lib/api/fetch-issues";
-import { CACHE_REVALIDATE_SECONDS, CDN_CACHE_SECONDS } from "@/lib/constants";
+import { CDN_CACHE_SECONDS } from "@/lib/constants";
 import { applyFiltersAndSort } from "@/lib/filters";
 import { paramsToFilters } from "@/lib/url-filters";
 
@@ -48,12 +48,11 @@ export async function GET(
     : 50;
 
   try {
+    // Cache only when Redis is configured: the cron refresh fills it. Fetching
+    // from GitHub inside a request is a local-dev fallback (no Redis) only.
     let data = hasKv() ? await getCachedIssues(project) : null;
-    if (!data && token) {
+    if (!data && token && !hasKv()) {
       data = await fetchIssuesFromGitHub(project, token);
-      if (data && hasKv()) {
-        await kvSet(`issues:${project}`, data, CACHE_REVALIDATE_SECONDS);
-      }
     }
     if (!data) {
       return NextResponse.json(

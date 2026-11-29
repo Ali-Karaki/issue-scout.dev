@@ -1,15 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
-import { hasKv, kvSet } from "@/lib/kv";
+import { hasKv } from "@/lib/kv";
 import {
-  getCachedIssues,
+  getCachedIssuesForProjects,
   fetchIssuesFromGitHub,
 } from "@/lib/api/fetch-issues";
-import {
-  CACHE_REVALIDATE_SECONDS,
-  CDN_CACHE_SECONDS,
-  SITE_URL,
-} from "@/lib/constants";
+import { CDN_CACHE_SECONDS, SITE_URL } from "@/lib/constants";
 import { PROJECTS } from "@/lib/projects.config";
 import {
   buildAtomFeed,
@@ -55,14 +51,9 @@ export async function GET(request: NextRequest) {
   const projectParam = params.projects.length === 1 ? params.projects[0]! : null;
 
   try {
-    let data = hasKv() ? await getCachedIssues(projectParam) : null;
-    if (!data && token) {
+    let data = hasKv() ? await getCachedIssuesForProjects(params.projects) : null;
+    if (!data && token && !hasKv()) {
       data = await fetchIssuesFromGitHub(projectParam, token);
-      if (data && hasKv()) {
-        const kvKey =
-          projectParam === null ? "issues:all" : `issues:${projectParam}`;
-        await kvSet(kvKey, data, CACHE_REVALIDATE_SECONDS);
-      }
     }
     if (!data) {
       return NextResponse.json(

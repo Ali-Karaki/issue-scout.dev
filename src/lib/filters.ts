@@ -128,46 +128,51 @@ export function applyFiltersAndSort(
       return sortDesc ? -cmp : cmp;
     });
   } else {
+    // Parse each date once (not per comparison): this runs on ~25k issues.
+    const time = new Map<NormalizedIssue, number>();
+    for (const i of result) {
+      const t = Date.parse(i.updatedAt);
+      time.set(i, Number.isFinite(t) ? t : 0);
+    }
+    const t = (i: NormalizedIssue) => time.get(i) ?? 0;
     const sort = filters.sort;
-    result.sort((a, b) => {
+    let cmp: ((a: NormalizedIssue, b: NormalizedIssue) => number) | null = null;
     switch (sort) {
       case "best_match": {
-        const scoreA =
-          unclaimedScore(a) * 100 +
-          (a.isBeginnerFriendly ? 10 : 0) +
-          readinessOrder[a.readiness] +
-          (a.isStale ? -5 : 0) +
-          new Date(a.updatedAt).getTime() / 1e12;
-        const scoreB =
-          unclaimedScore(b) * 100 +
-          (b.isBeginnerFriendly ? 10 : 0) +
-          readinessOrder[b.readiness] +
-          (b.isStale ? -5 : 0) +
-          new Date(b.updatedAt).getTime() / 1e12;
-        return scoreB - scoreA;
+        const score = new Map<NormalizedIssue, number>();
+        for (const i of result) {
+          score.set(
+            i,
+            unclaimedScore(i) * 100 +
+              (i.isBeginnerFriendly ? 10 : 0) +
+              readinessOrder[i.readiness] +
+              (i.isStale ? -5 : 0) +
+              t(i) / 1e12
+          );
+        }
+        cmp = (a, b) => score.get(b)! - score.get(a)!;
+        break;
       }
       case "best_for_beginners":
-        return (
+        cmp = (a, b) =>
           (b.isBeginnerFriendly ? 1 : 0) - (a.isBeginnerFriendly ? 1 : 0) ||
           readinessOrder[b.readiness] - readinessOrder[a.readiness] ||
-          unclaimedScore(b) - unclaimedScore(a)
-        );
+          unclaimedScore(b) - unclaimedScore(a);
+        break;
       case "most_ready":
-        return (
+        cmp = (a, b) =>
           readinessOrder[b.readiness] - readinessOrder[a.readiness] ||
           unclaimedScore(b) - unclaimedScore(a) ||
-          new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
-        );
+          t(b) - t(a);
+        break;
       case "recently_updated":
-        return (
-          new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
-        );
+        cmp = (a, b) => t(b) - t(a);
+        break;
       case "most_comments":
-        return b.comments - a.comments;
-      default:
-        return 0;
+        cmp = (a, b) => b.comments - a.comments;
+        break;
     }
-  });
+    if (cmp) result.sort(cmp);
   }
 
   return result;

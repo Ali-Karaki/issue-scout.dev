@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { hasKv, kvGet, kvSet } from "@/lib/kv";
+import { hasKv, kvGet, kvMGet, kvSet } from "@/lib/kv";
+import { readPool } from "@/lib/issues-store";
 import { PROJECTS } from "@/lib/projects.config";
 
 const TEST_KEY = "issuescout:health";
@@ -24,12 +25,16 @@ export async function GET() {
     // Test read
     const value = await kvGet<{ ping: number }>(TEST_KEY);
 
-    // Check issues cache keys
-    const issuesAll = await kvGet<{ issues?: unknown[]; summary?: unknown }>("issues:all");
+    // Check issues cache keys (one MGET per chunk, values decoded only for counts)
+    const pool = await readPool({ fresh: true });
     const issuesByProject: Record<string, boolean> = {};
-    for (const proj of PROJECTS) {
-      const data = await kvGet<unknown>(`issues:${proj.id}`);
-      issuesByProject[`issues:${proj.id}`] = data !== null;
+    const ids = PROJECTS.map((p) => p.id);
+    for (let k = 0; k < ids.length; k += 10) {
+      const chunk = ids.slice(k, k + 10);
+      const raws = await kvMGet<unknown>(chunk.map((id) => `issues:${id}`));
+      chunk.forEach((id, j) => {
+        issuesByProject[`issues:${id}`] = raws?.[j] != null;
+      });
     }
 
     return NextResponse.json({
@@ -39,8 +44,8 @@ export async function GET() {
       read: value ? "ok" : "miss",
       sample: value,
       issuesCache: {
-        "issues:all": issuesAll !== null,
-        "issues:all.issueCount": issuesAll?.issues?.length ?? 0,
+        "issues:pool": pool !== null,
+        "issues:pool.projectCount": pool ? Object.keys(pool.projects).length : 0,
         ...issuesByProject,
       },
     });

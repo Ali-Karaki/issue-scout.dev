@@ -28,7 +28,7 @@ Find OSS issues that don't appear to have an open PR referencing them. Live at [
    CRON_SECRET=...    # optional for local; required in production
    ```
 
-   Data is served from the Upstash cache. A scheduled job (GitHub Actions) refreshes the cache from GitHub every 30 minutes (batch). No user token is required. For preview deployments, set `NEXT_PUBLIC_SITE_URL` to your deployment URL so Open Graph and metadata use the correct domain.
+   Data is served from the Upstash cache. A scheduled job (GitHub Actions) refreshes the cache from GitHub every 15 minutes (10 projects per batch). No user token is required. For preview deployments, set `NEXT_PUBLIC_SITE_URL` to your deployment URL so Open Graph and metadata use the correct domain.
 
 3. **Add Upstash Redis** (required):
 

@@ -9,6 +9,7 @@ vi.mock("@/lib/kv", () => ({
   hasKv: () => mockHasKv(),
   kvGet: (key: string) => mockKvGet(key),
   kvSet: (key: string, value: unknown, ttl: number) => mockKvSet(key, value, ttl),
+  kvMGet: async (keys: string[]) => keys.map(() => null),
 }));
 
 describe("GET /api/debug/cache", () => {

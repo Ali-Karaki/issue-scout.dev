@@ -3,6 +3,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { refreshProjectsBatch } from "@/lib/api/fetch-issues";
 import { verifyCronSecret } from "@/lib/cron-auth";
 
+// Big batches (e.g. repos with 20k+ issues) need more than the default timeout.
+export const maxDuration = 300;
+
 export async function POST(request: NextRequest) {
   if (!verifyCronSecret(request)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

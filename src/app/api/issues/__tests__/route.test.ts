@@ -21,7 +21,9 @@ vi.mock("@/lib/kv", () => ({
 }));
 
 vi.mock("@/lib/api/fetch-issues", () => ({
-  getCachedIssues: (project: string | null) => mockGetCachedIssues(project),
+  // Old single-key calls are mapped so assertions read "one project id or null (all)".
+  getCachedIssuesForProjects: (ids: string[]) =>
+    mockGetCachedIssues(ids.length === 1 ? ids[0] : null),
   fetchIssuesFromGitHub: (project: string | null, _token: string) =>
     mockFetchIssuesFromGitHub(project, _token),
 }));
@@ -114,35 +116,16 @@ describe("GET /api/issues", () => {
     expect(mockFetchIssuesFromGitHub).not.toHaveBeenCalled();
   });
 
-  it("returns 200 from GitHub fallback when cache empty and GITHUB_TOKEN set", async () => {
+  it("never crawls GitHub in a request when Redis is configured (cache miss -> 503)", async () => {
     mockGetCachedIssues.mockResolvedValue(null);
     process.env.GITHUB_TOKEN = "test-token";
-    const data = makeMockResponse(5);
-    mockFetchIssuesFromGitHub.mockResolvedValue(data);
 
     const req = new NextRequest("http://localhost:3000/api/issues");
     const res = await GET(req);
-    const body = await res.json();
 
-    expect(res.status).toBe(200);
-    expect(body.issues).toHaveLength(5);
-    expect(mockFetchIssuesFromGitHub).toHaveBeenCalledWith(null, "test-token");
-  });
-
-  it("writes to cache when falling back to GitHub", async () => {
-    mockGetCachedIssues.mockResolvedValue(null);
-    process.env.GITHUB_TOKEN = "test-token";
-    const data = makeMockResponse(3);
-    mockFetchIssuesFromGitHub.mockResolvedValue(data);
-
-    const req = new NextRequest("http://localhost:3000/api/issues");
-    await GET(req);
-
-    expect(mockKvSet).toHaveBeenCalledWith(
-      "issues:all",
-      data,
-      604800
-    );
+    expect(res.status).toBe(503);
+    expect(mockFetchIssuesFromGitHub).not.toHaveBeenCalled();
+    expect(mockKvSet).not.toHaveBeenCalled();
   });
 
   it("allows GitHub fallback when Redis not configured but GITHUB_TOKEN set", async () => {

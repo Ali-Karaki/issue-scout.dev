@@ -23,7 +23,9 @@ vi.mock("@/lib/kv", () => ({
 }));
 
 vi.mock("@/lib/api/fetch-issues", () => ({
-  getCachedIssues: (project: string | null) => mockGetCachedIssues(project),
+  // Old single-key calls are mapped so assertions read "one project id or null (all)".
+  getCachedIssuesForProjects: (ids: string[]) =>
+    mockGetCachedIssues(ids.length === 1 ? ids[0] : null),
   fetchIssuesFromGitHub: (project: string | null, token: string) =>
     mockFetchIssuesFromGitHub(project, token),
 }));
@@ -178,14 +180,13 @@ describe("GET /api/digest", () => {
     expect(await res.text()).not.toContain("<entry>");
   });
 
-  it("falls back to GitHub with a token on cache miss and writes the cache", async () => {
+  it("does not crawl GitHub on a cache miss when Redis is configured", async () => {
     process.env.GITHUB_TOKEN = "t";
     mockGetCachedIssues.mockResolvedValue(null);
-    mockFetchIssuesFromGitHub.mockResolvedValue(makeResponse([makeIssue(1)]));
     const res = await GET(req(`?project=${P1}`));
-    expect(res.status).toBe(200);
-    expect(mockFetchIssuesFromGitHub).toHaveBeenCalledWith(P1, "t");
-    expect(mockKvSet).toHaveBeenCalledWith(`issues:${P1}`, expect.anything(), expect.any(Number));
+    expect(res.status).toBe(503);
+    expect(mockFetchIssuesFromGitHub).not.toHaveBeenCalled();
+    expect(mockKvSet).not.toHaveBeenCalled();
   });
 
   it("hides error details in production", async () => {

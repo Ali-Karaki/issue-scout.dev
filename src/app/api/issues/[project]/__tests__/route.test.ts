@@ -136,19 +136,15 @@ describe("GET /api/issues/[project]", () => {
     expect(mockGetCachedIssues).toHaveBeenCalledWith("facebook-react");
   });
 
-  it("writes to cache when falling back to GitHub", async () => {
+  it("never crawls GitHub in a request when Redis is configured (cache miss -> 503)", async () => {
     mockGetCachedIssues.mockResolvedValue(null);
     process.env.GITHUB_TOKEN = "test-token";
-    const data = makeMockResponse(5);
-    mockFetchIssuesFromGitHub.mockResolvedValue(data);
 
     const req = new NextRequest("http://localhost:3000/api/issues/facebook-react");
-    await GET(req, createContext("facebook-react"));
+    const res = await GET(req, createContext("facebook-react"));
 
-    expect(mockKvSet).toHaveBeenCalledWith(
-      "issues:facebook-react",
-      data,
-      604800
-    );
+    expect(res.status).toBe(503);
+    expect(mockFetchIssuesFromGitHub).not.toHaveBeenCalled();
+    expect(mockKvSet).not.toHaveBeenCalled();
   });
 });

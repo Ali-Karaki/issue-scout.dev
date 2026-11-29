@@ -1,8 +1,11 @@
 import { vi, describe, it, expect, beforeEach } from "vitest";
+import { __resetIssuesStoreForTesting, encodeValue } from "../../issues-store";
 import {
   getIssuesFromCache,
   getCachedIssues,
   getProjectSummary,
+  getCachedIssuesForProjects,
+  MAX_FULL_PROJECTS,
   refreshAllProjects,
   refreshProjectsBatch,
   type IssuesResponse,
@@ -25,6 +28,7 @@ vi.mock("../../kv", () => ({
   kvSetNx: (key: string, value: unknown, ttl: number) =>
     mockKvSetNx(key, value, ttl),
   kvDel: (key: string) => mockKvDel(key),
+  kvMGet: async (keys: string[]) => Promise.all(keys.map((k) => mockKvGet(k))),
   kvListGet: async (key: string) => {
     const v = await mockKvGet(key);
     return Array.isArray(v) ? v : [];
@@ -75,6 +79,7 @@ function makeMockResponse(projectId: string): IssuesResponse {
 describe("getIssuesFromCache", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    __resetIssuesStoreForTesting();
   });
 
   it("single project, KV configured, cache hit returns cached data", async () => {
@@ -109,95 +114,114 @@ describe("getIssuesFromCache", () => {
     expect(mockKvGet).not.toHaveBeenCalled();
   });
 
-  it('"all" projects returns issues:all when present', async () => {
-    const combined = makeMockResponse("tanstack");
-    combined.issues = [
-      ...combined.issues,
-      { ...combined.issues[0], id: "owner/repo#2", project: "vercel" },
-    ];
-    combined.summary = { ...combined.summary, total: 2 };
+  it("single project decodes a compressed value", async () => {
+    const cached = makeMockResponse("tanstack");
     mockHasKv.mockReturnValue(true);
-    mockKvGet.mockResolvedValueOnce(combined);
+    mockKvGet.mockResolvedValue(encodeValue(cached));
 
-    const result = await getIssuesFromCache(null);
+    const result = await getIssuesFromCache("tanstack");
 
-    expect(result).toEqual(combined);
+    expect(result).toEqual(cached);
+  });
+
+  it("single project is served from memory on repeat reads", async () => {
+    mockHasKv.mockReturnValue(true);
+    mockKvGet.mockResolvedValue(makeMockResponse("tanstack"));
+
+    await getIssuesFromCache("tanstack");
+    await getIssuesFromCache("tanstack");
+
     expect(mockKvGet).toHaveBeenCalledTimes(1);
-    expect(mockKvGet).toHaveBeenCalledWith("issues:all");
   });
 
-  it('"all" projects merges per-project results when issues:all miss', async () => {
+  it('"all" projects reads the pool and sums per-project summaries', async () => {
+    const a = makeMockResponse(PROJECTS[0]!.id);
+    const b = makeMockResponse(PROJECTS[1]!.id);
+    b.summary = { ...b.summary, total: 40, likelyUnclaimed: 7 };
     mockHasKv.mockReturnValue(true);
-    mockKvGet.mockImplementation((key: string) => {
-      if (key === "issues:all") return Promise.resolve(null);
-      const projectId = key.replace("issues:", "");
-      return Promise.resolve(makeMockResponse(projectId));
-    });
-
-    const result = await getIssuesFromCache(null);
-
-    expect(result).not.toBeNull();
-    expect(result!.issues).toHaveLength(PROJECTS.length);
-    expect(result!.summary.total).toBe(PROJECTS.length);
-    expect(mockKvGet).toHaveBeenCalledWith("issues:all");
-  });
-
-  it('"all" projects merges available per-project caches when some miss', async () => {
-    const projectWithMiss = PROJECTS[0]!.id;
-    mockHasKv.mockReturnValue(true);
-    mockKvGet.mockImplementation((key: string) => {
-      if (key === "issues:all") return Promise.resolve(null);
-      if (key === `issues:${projectWithMiss}`) return Promise.resolve(null);
-      const projectId = key.replace("issues:", "");
-      return Promise.resolve(makeMockResponse(projectId));
-    });
-
-    const result = await getIssuesFromCache(null);
-
-    expect(result).not.toBeNull();
-    expect(result!.issues).toHaveLength(PROJECTS.length - 1);
-    expect(result!.summary.total).toBe(PROJECTS.length - 1);
-  });
-
-  it('"all" projects ignores stale empty issues:all and rebuilds from per-project caches', async () => {
-    const staleEmpty = makeMockResponse("stale");
-    staleEmpty.issues = [];
-    staleEmpty.summary = {
-      total: 0,
-      likelyUnclaimed: 0,
-      beginnerFriendly: 0,
-      stale: 0,
-      reposCovered: 0,
-      failedRepos: ["owner/repo"],
-    };
-    mockHasKv.mockReturnValue(true);
-    mockKvGet.mockImplementation((key: string) => {
-      if (key === "issues:all") return Promise.resolve(staleEmpty);
-      const projectId = key.replace("issues:", "");
-      return Promise.resolve(makeMockResponse(projectId));
-    });
-
-    const result = await getIssuesFromCache(null);
-
-    expect(result).not.toBeNull();
-    expect(result!.issues).toHaveLength(PROJECTS.length);
-    expect(mockKvSet).toHaveBeenCalledWith(
-      "issues:all",
-      expect.objectContaining({ summary: expect.objectContaining({ total: PROJECTS.length }) }),
-      expect.any(Number)
+    mockKvGet.mockImplementation((key: string) =>
+      Promise.resolve(
+        key === "issues:pool"
+          ? encodeValue({
+              v: 1,
+              updatedAt: "2026-01-01T00:00:00Z",
+              projects: {
+                [PROJECTS[0]!.id]: a,
+                [PROJECTS[1]!.id]: b,
+                "removed-project": a,
+              },
+            })
+          : null
+      )
     );
-    expect(mockKvSet).toHaveBeenCalledWith(
-      "issues:summary",
-      expect.any(Object),
-      expect.any(Number)
+
+    const result = await getIssuesFromCache(null);
+
+    expect(result!.issues).toHaveLength(2);
+    expect(result!.summary.total).toBe(41);
+    expect(result!.summary.likelyUnclaimed).toBe(8);
+    expect(mockKvGet).not.toHaveBeenCalledWith(`issues:${PROJECTS[2]!.id}`);
+  });
+
+  it('"all" projects falls back to the legacy issues:all key while no pool exists', async () => {
+    const legacy = makeMockResponse("tanstack");
+    mockHasKv.mockReturnValue(true);
+    mockKvGet.mockImplementation((key: string) =>
+      Promise.resolve(key === "issues:all" ? legacy : null)
     );
+
+    const result = await getIssuesFromCache(null);
+
+    expect(result).toEqual(legacy);
+  });
+
+  it('"all" projects never scans every project key on a miss', async () => {
+    mockHasKv.mockReturnValue(true);
+    mockKvGet.mockResolvedValue(null);
+
+    const result = await getIssuesFromCache(null);
+
+    expect(result).toBeNull();
+    expect(mockKvGet).toHaveBeenCalledTimes(2); // issues:pool, issues:all
+    expect(mockKvSet).not.toHaveBeenCalled();
   });
 });
 
+describe("getCachedIssuesForProjects", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    __resetIssuesStoreForTesting();
+    mockHasKv.mockReturnValue(true);
+  });
+
+  it("reads a small selection of projects in full", async () => {
+    const ids = PROJECTS.slice(0, 3).map((p) => p.id);
+    mockKvGet.mockImplementation((key: string) =>
+      Promise.resolve(makeMockResponse(key.replace("issues:", "")))
+    );
+
+    const result = await getCachedIssuesForProjects(ids);
+
+    expect(result!.issues.map((i) => i.project).sort()).toEqual([...ids].sort());
+    expect(result!.summary.total).toBe(3);
+    expect(mockKvGet).not.toHaveBeenCalledWith("issues:pool");
+  });
+
+  it("uses the pool for large selections", async () => {
+    const ids = PROJECTS.slice(0, MAX_FULL_PROJECTS + 1).map((p) => p.id);
+    mockKvGet.mockResolvedValue(null);
+
+    await getCachedIssuesForProjects(ids);
+
+    expect(mockKvGet).toHaveBeenCalledWith("issues:pool");
+    expect(mockKvGet).not.toHaveBeenCalledWith(`issues:${ids[0]}`);
+  });
+});
 
 describe("getProjectSummary", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    __resetIssuesStoreForTesting();
   });
 
   it("returns cached summary when present", async () => {
@@ -211,13 +235,18 @@ describe("getProjectSummary", () => {
     expect(mockKvGet).toHaveBeenCalledWith("issues:summary");
   });
 
-  it("rebuilds summary from per-project caches when summary missing", async () => {
+  it("rebuilds summary from the pool when summary missing", async () => {
     mockHasKv.mockReturnValue(true);
-    mockKvGet.mockImplementation((key: string) => {
-      if (key === "issues:summary") return Promise.resolve(null);
-      const projectId = key.replace("issues:", "");
-      return Promise.resolve(makeMockResponse(projectId));
-    });
+    const projects = Object.fromEntries(
+      PROJECTS.map((p) => [p.id, makeMockResponse(p.id)])
+    );
+    mockKvGet.mockImplementation((key: string) =>
+      Promise.resolve(
+        key === "issues:pool"
+          ? encodeValue({ v: 1, updatedAt: "2026-01-01T00:00:00Z", projects })
+          : null
+      )
+    );
 
     const result = await getProjectSummary();
 
@@ -234,6 +263,7 @@ describe("getProjectSummary", () => {
 describe("getCachedIssues", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    __resetIssuesStoreForTesting();
   });
 
   it("returns cached data when KV configured", async () => {
@@ -269,6 +299,7 @@ describe("getCachedIssues", () => {
 describe("refreshAllProjects", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    __resetIssuesStoreForTesting();
     mockGetIssuesForRepos.mockImplementation(
       async (_repos: string[], projectId: string) => {
         const raw: RawIssueWithPrCount = {
@@ -336,6 +367,7 @@ describe("refreshAllProjects", () => {
 describe("refreshProjectsBatch", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    __resetIssuesStoreForTesting();
     mockKvSetNx.mockResolvedValue(true);
     mockKvDel.mockResolvedValue(true);
     mockGetIssuesForRepos.mockImplementation(
@@ -507,7 +539,7 @@ describe("refreshProjectsBatch", () => {
     expect(retryQueueArg.length).toBe(50);
   });
 
-  it("rebuilds issues:all when cycle completes", async () => {
+  it("updates issues:pool and issues:summary with every batch", async () => {
     mockHasKv.mockReturnValue(true);
     mockKvGet.mockImplementation((key: string) => {
       if (key === "cron:refresh:index") {
@@ -526,10 +558,11 @@ describe("refreshProjectsBatch", () => {
 
     expect(result.cycleComplete).toBe(true);
     expect(mockKvSet).toHaveBeenCalledWith(
-      "issues:all",
-      expect.any(Object),
+      "issues:pool",
+      expect.objectContaining({ v: 2, gz: expect.any(String) }),
       expect.any(Number)
     );
+    expect(mockKvSet).not.toHaveBeenCalledWith("issues:all", expect.anything(), expect.anything());
     expect(mockKvSet).toHaveBeenCalledWith(
       "issues:summary",
       expect.any(Object),

@@ -14,6 +14,7 @@ vi.mock("../../kv", () => ({
   kvSet: (key: string, value: unknown, ttl: number) => mockKvSet(key, value, ttl),
   kvSetNx: async () => true,
   kvDel: async () => true,
+  kvMGet: async (keys: string[]) => Promise.all(keys.map((k) => mockKvGet(k))),
   kvListGet: async () => [],
   kvListSet: async () => true,
 }));
@@ -90,6 +91,6 @@ describe("refreshProjectsBatch metrics integration", () => {
     expect(result.cycleComplete).toBe(true);
     expect(result.ok).toBe(true);
     expect(mockRebuildLeaderboard).toHaveBeenCalledTimes(1);
-    expect(mockKvSet).toHaveBeenCalledWith("issues:all", expect.any(Object), expect.any(Number));
+    expect(mockKvSet).toHaveBeenCalledWith("issues:pool", expect.any(Object), expect.any(Number));
   });
 });
