@@ -9,6 +9,7 @@ export function Header() {
   const pathname = usePathname();
   const isHome = pathname === "/";
   const isIssues = pathname === "/issues" || pathname.startsWith("/project/");
+  const isMe = pathname === "/me";
 
   return (
     <header className="border-b border-zinc-700 bg-zinc-900/50">
@@ -43,6 +44,21 @@ export function Header() {
           >
             Issues
             {isIssues && (
+              <motion.span
+                className="absolute bottom-0 left-0 right-0 h-0.5 bg-amber-500 rounded"
+                layoutId="header-active"
+                transition={{ type: "spring", stiffness: 380, damping: 30 }}
+              />
+            )}
+          </Link>
+          <Link
+            href="/me"
+            className={`relative text-base no-underline transition-colors duration-200 py-1 min-h-[44px] sm:min-h-0 flex items-center ${
+              isMe ? "text-zinc-200" : "text-zinc-400 hover:text-zinc-200"
+            }`}
+          >
+            For you
+            {isMe && (
               <motion.span
                 className="absolute bottom-0 left-0 right-0 h-0.5 bg-amber-500 rounded"
                 layoutId="header-active"
