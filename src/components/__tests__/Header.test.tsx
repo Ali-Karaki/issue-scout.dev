@@ -34,4 +34,10 @@ describe("Header", () => {
     const issuesLink = within(container).getByRole("link", { name: /^Issues$/i });
     expect(issuesLink).toHaveAttribute("href", "/issues");
   });
+
+  it("renders For you link to /me", () => {
+    const { container } = render(<Header />);
+    const link = within(container).getByRole("link", { name: /^For you$/i });
+    expect(link).toHaveAttribute("href", "/me");
+  });
 });
