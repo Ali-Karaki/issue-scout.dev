@@ -81,6 +81,104 @@ describe("normalizeIssue", () => {
     expect(result.status).toBe("possible_wip");
   });
 
+  it("omits wipSignals and codeAreas when there are none", () => {
+    const result = normalizeIssue(makeRaw());
+    expect(result).not.toHaveProperty("wipSignals");
+    expect(result).not.toHaveProperty("codeAreas");
+    expect(result.explanation).toBe("No open PR references found");
+  });
+
+  it("treats an assigned issue without PRs as possible_wip", () => {
+    const raw = makeRaw({
+      issue: {
+        ...makeRaw().issue,
+        assignees: [{ login: "alice" }],
+        assignee: { login: "alice" },
+      },
+    });
+    const result = normalizeIssue(raw);
+    expect(result.status).toBe("possible_wip");
+    expect(result.wipSignals).toEqual({ assignees: ["alice"] });
+    expect(result.explanation).toBe("Assigned to @alice");
+    expect(result.explanation).not.toContain("No open PR references found");
+  });
+
+  it("lowers readiness for assigned issues", () => {
+    const base = makeRaw({
+      issue: { ...makeRaw().issue, labels: [{ name: "good first issue" }] },
+    });
+    const assigned = makeRaw({
+      issue: { ...base.issue, assignees: [{ login: "alice" }] },
+    });
+    expect(normalizeIssue(base).readiness).toBe("high");
+    expect(normalizeIssue(assigned).readiness).toBe("medium");
+  });
+
+  it("combines PR refs and assignees in the explanation", () => {
+    const raw = makeRaw({
+      matchedOpenPrs: 1,
+      issue: {
+        ...makeRaw().issue,
+        assignees: ["a", "b", "c", "d"].map((login) => ({ login })),
+      },
+    });
+    const result = normalizeIssue(raw);
+    expect(result.status).toBe("possible_wip");
+    expect(result.wipSignals?.assignees).toEqual(["a", "b", "c"]);
+    expect(result.explanation).toBe(
+      "Referenced by 1 open PR(s). Assigned to @a, @b, @c and 1 more"
+    );
+  });
+
+  it("keeps stale status for stale assigned issues but mentions the assignee", () => {
+    const staleDate = new Date(Date.now() - 100 * 24 * 60 * 60 * 1000).toISOString();
+    const raw = makeRaw({
+      issue: {
+        ...makeRaw().issue,
+        created_at: staleDate,
+        updated_at: staleDate,
+        assignees: [{ login: "bob" }],
+      },
+    });
+    const result = normalizeIssue(raw);
+    expect(result.status).toBe("stale");
+    expect(result.explanation).toBe("Assigned to @bob. No recent activity");
+  });
+
+  it("treats an author claim in the body as possible_wip", () => {
+    const raw = makeRaw({
+      issue: { ...makeRaw().issue, body: "Crash on save.\n\nI'll submit a PR." },
+    });
+    const result = normalizeIssue(raw);
+    expect(result.status).toBe("possible_wip");
+    expect(result.wipSignals).toEqual({ assignees: [], authorClaim: true });
+    expect(result.explanation).toBe("Author says they are working on it");
+  });
+
+  it("detects code areas from labels and body without storing the body", () => {
+    const raw = makeRaw({
+      issue: {
+        ...makeRaw().issue,
+        labels: [{ name: "bug" }, { name: "area: parser" }],
+        body: "Fails in `packages/core/src/index.ts`",
+      },
+    });
+    const result = normalizeIssue(raw);
+    expect(result.codeAreas).toEqual(["parser", "packages/core"]);
+    expect(result).not.toHaveProperty("body");
+    expect(JSON.stringify(result)).not.toContain("Fails in");
+  });
+
+  it("handles null assignees and body", () => {
+    const raw = makeRaw({
+      issue: { ...makeRaw().issue, assignees: null, assignee: null, body: null },
+    });
+    const result = normalizeIssue(raw);
+    expect(result.status).toBe("likely_unclaimed");
+    expect(result.wipSignals).toBeUndefined();
+    expect(result.codeAreas).toBeUndefined();
+  });
+
   it("passes through languages from raw", () => {
     const raw = makeRaw({ languages: ["TypeScript", "JavaScript"] });
     const result = normalizeIssue(raw);

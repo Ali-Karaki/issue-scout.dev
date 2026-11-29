@@ -6,6 +6,7 @@ import { formatDate } from "@/lib/utils";
 import { getClaimStatusLabel, getClaimStatusTooltip, getReadinessLabel, getReadinessTooltip } from "@/lib/terminology";
 import type { NormalizedIssue } from "@/lib/types";
 import { Tooltip } from "@/components/ui/Tooltip";
+import { AssignedBadge, CodeAreaChips } from "@/components/IssueSignals";
 
 interface IssueCardProps {
   issue: NormalizedIssue;
@@ -58,6 +59,7 @@ export function IssueCard({ issue, compact = false }: IssueCardProps) {
               )}
             </span>
           </Tooltip>
+          <AssignedBadge wipSignals={issue.wipSignals} />
           {issue.isBeginnerFriendly && (
             <span className="text-xs px-2 py-0.5 rounded bg-amber-900/50 text-amber-400 border border-amber-700">
               Beginner
@@ -77,6 +79,7 @@ export function IssueCard({ issue, compact = false }: IssueCardProps) {
           </>
         )}
       </div>
+      {!compact && <CodeAreaChips codeAreas={issue.codeAreas} className="mt-2" />}
       {!compact && issue.explanation && (
         <Tooltip content={issue.explanation}>
           <p className="text-xs text-zinc-300 mt-2">

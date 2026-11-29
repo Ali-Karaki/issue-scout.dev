@@ -36,4 +36,21 @@ describe("computeStatus", () => {
     expect(result.status).toBe("possible_wip");
     expect(result.isStale).toBe(true);
   });
+
+  it("returns possible_wip when a WIP signal (assignee/claim) and recent", () => {
+    const result = computeStatus(0, recentDate, true);
+    expect(result.status).toBe("possible_wip");
+    expect(result.isStale).toBe(false);
+  });
+
+  it("returns stale when WIP signal but no recent activity (assignment likely abandoned)", () => {
+    const result = computeStatus(0, staleDate, true);
+    expect(result.status).toBe("stale");
+    expect(result.isStale).toBe(true);
+  });
+
+  it("defaults to no WIP signal", () => {
+    expect(computeStatus(0, recentDate).status).toBe("likely_unclaimed");
+    expect(computeStatus(0, recentDate, false).status).toBe("likely_unclaimed");
+  });
 });
