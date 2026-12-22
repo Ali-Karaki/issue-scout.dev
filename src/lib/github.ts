@@ -99,8 +99,11 @@ async function fetchPaginated(
   return all;
 }
 
+// A closing/reference keyword followed by one of:
+//   #123, 123, GH-123, owner/repo#123, https://github.com/owner/repo/issues/123
+// optionally as the text of a markdown link ("Closes [#123](...)").
 const BODY_REGEX =
-  /(?:fix(?:es|ed)?|close(?:s|d)?|resolve(?:s|d)?|references?|refs?)\s*(?::\s*)?(?:([\w.-]+\/[\w.-]+)#)?#?(\d+)/gi;
+  /(?:fix(?:es|ed)?|close(?:s|d)?|resolve(?:s|d)?|references?|refs?)\s*(?::\s*)?[[<]?(?:https?:\/\/(?:www\.)?github\.com\/([\w.-]+\/[\w.-]+)\/issues\/(\d+)|(?:gh-|(?:([\w.-]+\/[\w.-]+)#)?#?)(\d+))/gi;
 
 export function extractFromBody(
   text: string | null | undefined,
@@ -108,14 +111,13 @@ export function extractFromBody(
 ): number[] {
   if (!text || typeof text !== "string") return [];
   const nums = new Set<number>();
+  const current = currentRepo.toLowerCase();
   let m: RegExpExecArray | null;
   const re = new RegExp(BODY_REGEX.source, "gi");
   while ((m = re.exec(text)) !== null) {
-    const repoPrefix = m[1];
-    const issueNum = parseInt(m[2], 10);
-    if (!repoPrefix) {
-      nums.add(issueNum);
-    } else if (repoPrefix === currentRepo) {
+    const repoPrefix = m[1] ?? m[3];
+    const issueNum = parseInt((m[2] ?? m[4])!, 10);
+    if (!repoPrefix || repoPrefix.toLowerCase() === current) {
       nums.add(issueNum);
     }
   }

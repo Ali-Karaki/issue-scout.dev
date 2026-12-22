@@ -425,6 +425,45 @@ describe("refreshProjectsBatch", () => {
     expect(mockKvDel).not.toHaveBeenCalled();
   });
 
+  it("keeps cached issues and queues a retry when every repo fetch failed", async () => {
+    const failing = PROJECTS[0]!;
+    const ok = mockGetIssuesForRepos.getMockImplementation()!;
+    mockGetIssuesForRepos.mockImplementation(
+      async (repos: string[], projectId: string) =>
+        projectId === failing.id
+          ? { raw: [], failedRepos: repos }
+          : ok(repos, projectId)
+    );
+    mockHasKv.mockReturnValue(true);
+    mockKvGet.mockImplementation(async (key: string) =>
+      key === "cron:refresh:index" ? 0 : null
+    );
+    mockKvSet.mockResolvedValue(true);
+
+    const result = await refreshProjectsBatch("token");
+
+    const writtenKeys = mockKvSet.mock.calls.map((c) => c[0]);
+    expect(writtenKeys).not.toContain(`issues:${failing.id}`);
+    expect(writtenKeys).toContain(`issues:${PROJECTS[1]!.id}`);
+    expect(result.ok).toBe(false);
+    expect(result.projects.find((p) => p.id === failing.id)?.ok).toBe(false);
+    expect(result.retryQueueSize).toBe(1);
+  });
+
+  it("writes an empty list when the fetch succeeded with no open issues", async () => {
+    mockGetIssuesForRepos.mockResolvedValue({ raw: [], failedRepos: [] });
+    mockHasKv.mockReturnValue(true);
+    mockKvGet.mockResolvedValue(0);
+    mockKvSet.mockResolvedValue(true);
+
+    const result = await refreshProjectsBatch("token");
+
+    expect(result.ok).toBe(true);
+    expect(mockKvSet.mock.calls.map((c) => c[0])).toContain(
+      `issues:${PROJECTS[0]!.id}`
+    );
+  });
+
   it("fetches batch and updates index when KV configured", async () => {
     mockHasKv.mockReturnValue(true);
     mockKvGet.mockResolvedValue(0);

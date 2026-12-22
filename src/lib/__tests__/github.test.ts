@@ -22,6 +22,34 @@ describe("extractFromBody", () => {
     expect(extractFromBody("refs other/repo#999", "owner/repo")).toEqual([]);
   });
 
+  it("extracts full issue URLs for the same repo, ignoring case", () => {
+    const url = "https://github.com/Owner/Repo/issues/";
+    expect(
+      extractFromBody(`Fixes ${url}12\nCloses: ${url}34.`, "owner/repo")
+    ).toEqual([12, 34]);
+  });
+
+  it("extracts GH-123 and markdown-link references", () => {
+    expect(extractFromBody("Closes gh-34079", "owner/repo")).toEqual([34079]);
+    expect(
+      extractFromBody(
+        "Closes [#5](https://github.com/owner/repo/issues/5)",
+        "owner/repo"
+      )
+    ).toEqual([5]);
+  });
+
+  it("ignores issue URLs of other repos, pull URLs and bare links", () => {
+    expect(
+      extractFromBody(
+        "Fixes https://github.com/other/repo/issues/9, " +
+          "refs https://github.com/owner/repo/pull/8, " +
+          "see https://github.com/owner/repo/issues/7",
+        "owner/repo"
+      )
+    ).toEqual([]);
+  });
+
   it("returns empty for null", () => {
     expect(extractFromBody(null, "owner/repo")).toEqual([]);
   });

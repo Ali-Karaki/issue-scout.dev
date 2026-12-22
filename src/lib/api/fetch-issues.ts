@@ -104,6 +104,23 @@ async function fetchSingleProjectUncached(
   return { issues, summary: summarize(issues, failedRepos) };
 }
 
+/**
+ * Fetch a project for a cache write. getIssuesForRepos reports failed repos
+ * instead of throwing, so when every repo failed (rate limit, GitHub outage)
+ * the result is an empty list that must not replace the cached issues.
+ */
+async function fetchProjectForRefresh(
+  projectId: string,
+  token: string
+): Promise<IssuesResponse> {
+  const data = await fetchSingleProjectUncached(projectId, token);
+  const { failedRepos } = data.summary;
+  if (failedRepos.length > 0 && data.issues.length === 0) {
+    throw new Error(`GitHub fetch failed: ${failedRepos.join(", ")}`);
+  }
+  return data;
+}
+
 export interface RefreshOptions {
   onDebug?: (msg: string, data?: unknown) => void;
 }
@@ -141,7 +158,7 @@ export async function refreshAllProjects(
   async function processOne(proj: (typeof PROJECTS)[0], index: number) {
     const projectStart = Date.now();
     try {
-      const data = await fetchSingleProjectUncached(proj.id, token);
+      const data = await fetchProjectForRefresh(proj.id, token);
       const fetchMs = Date.now() - projectStart;
       if (!(await writeProject(proj.id, data))) throw new Error("KV write failed");
       poolEntries[proj.id] = poolEntryFor(data);
@@ -314,7 +331,7 @@ export async function refreshProjectsBatch(
   debug?.(`Batch refresh: index=${index}, batchSize=${batch.length}, fromRetry=${takenFromQueue.length}`);
 
   const settled = await Promise.allSettled(
-    batch.map(({ proj }) => fetchSingleProjectUncached(proj.id, token))
+    batch.map(({ proj }) => fetchProjectForRefresh(proj.id, token))
   );
 
   const results: { id: string; ok: boolean; error?: string }[] = [];
