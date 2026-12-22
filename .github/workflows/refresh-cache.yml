@@ -2,8 +2,9 @@ name: Refresh cache
 on:
   schedule:
     # GitHub delays and drops scheduled runs heavily (1-6 a day in practice, even
-    # on a 15-minute cron), so each run does several batches. At most 12 runs x 8
-    # batches a day, the same ceiling as one batch every 15 minutes.
+    # on a 15-minute cron), so each run does several batches. At most 12 runs x 4
+    # batches a day. GitHub API quota is per user (5,000 calls an hour across all of
+    # their tokens) and a batch can cost several hundred calls, hence few, spaced batches.
     - cron: "23 */2 * * *"
   workflow_dispatch:
 concurrency:
@@ -18,7 +19,7 @@ jobs:
       - name: Refresh several batches
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
-          BATCHES: 8
-          # Spreads GitHub API use; one batch can cost a few hundred calls.
-          PAUSE_SECONDS: 240
+          BATCHES: 4
+          # Spreads GitHub API use over the hour.
+          PAUSE_SECONDS: 600
         run: bash scripts/refresh-batches.sh
